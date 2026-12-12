@@ -1,0 +1,17 @@
+# The MedAgentBench FHIR server on a native Java runtime.
+# Their image is x86 only. Emulated on an ARM Mac it boots in 6 minutes and runs a 2 GB VM out of
+# memory. The server (a WAR), its config and its database do not depend on the CPU, so we copy them
+# unchanged onto the same Java version, built for this machine.
+#
+#   podman build -t medagentbench-native fhir/
+FROM --platform=linux/amd64 docker.io/jyxsu6/medagentbench:latest AS original
+
+FROM docker.io/library/eclipse-temurin:17.0.13_11-jre
+COPY --from=original --chown=65532:65532 /app /app
+COPY --from=original --chown=65532:65532 /configs /configs
+COPY --from=original --chown=65532:65532 /data /data
+ENV SPRING_CONFIG_LOCATION=file:///configs/application.yaml
+USER 65532:65532
+WORKDIR /app
+EXPOSE 8080
+ENTRYPOINT ["java", "--class-path", "/app/main.war", "-Dloader.path=main.war!/WEB-INF/classes/,main.war!/WEB-INF/,/app/extra-classes", "org.springframework.boot.loader.PropertiesLauncher"]

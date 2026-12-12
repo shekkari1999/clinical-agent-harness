@@ -1,0 +1,22 @@
+[project]
+name = "clinical-agent-harness"
+version = "0.1.0"
+requires-python = ">=3.10,<3.11"
+# Pinned to the versions in vendor/medagentbenchv2/medagentbench_v2/uv.lock
+dependencies = [
+    "openai==1.76.0",
+    "pydantic==2.11.3",
+    "python-dotenv==1.1.0",
+    "requests==2.32.3",
+    "tqdm==4.67.1",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

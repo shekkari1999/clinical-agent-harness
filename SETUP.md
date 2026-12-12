@@ -133,3 +133,23 @@ Both failures saved `[]` and were logged as "Successfully processed".
 - **The calculator tool uses `eval()`** on model output with restricted globals; not a real sandbox.
 - **task1 uses the real clock** (`new_refsol.py:139`) instead of a task time, so its answers can drift.
 - **The grader cannot score the original 300**: `evals.py` only imports `new_refsol`.
+
+## Update, milestone 1: use the eval runner
+
+The commands above run their scripts directly. For evals, use our runner (see `RESULTS.md`).
+
+```bash
+podman machine set --memory 6144          # once, with the machine stopped
+podman build -t medagentbench-native fhir/ # once, after pulling their image with run_emr.sh
+uv sync
+uv run pytest
+uv run python -m eval.run do_nothing         # 600 tasks x 3, free, about 3 minutes
+uv run python -m eval.run reference --smoke  # 5 tasks x 3, about $0.40
+```
+
+- Port 8080 must be free: the runner starts and removes its own container, `medagent-eval`.
+- **Why a native image:** their image is x86 only. Emulated on this Mac it took 6 minutes to boot, and
+  Linux killed it for lack of memory 4 times in a 2 GB VM. `fhir/Containerfile` copies the same server,
+  config and database onto the same Java version for ARM. It boots in about 20 seconds and the record
+  counts match.
+- The runner reads the API key from `vendor/medagentbenchv2/medagentbench_v2/.env`.

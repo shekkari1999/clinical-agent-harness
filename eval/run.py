@@ -1,0 +1,103 @@
+"""Run one agent on the benchmark, 3 times per task set, each time on a fresh FHIR server.
+
+  uv run python -m eval.run do_nothing          # all 600 tasks
+  uv run python -m eval.run reference --smoke   # the 5 smoke tasks
+  uv run python -m eval.run reference --full    # all 600 tasks: costs real money
+"""
+
+import argparse
+import json
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from tqdm import tqdm
+
+from eval.agents import AGENTS, MODEL, PROMPT
+from eval.grading import SMOKE_IDS, TASK_SETS, grade, label, load_tasks, task_type
+from eval.report import summarize
+from eval.server import fresh_server
+from eval.trace import Trace
+from eval.vendor import ROOT
+
+
+def run_task(agent, task_set, task, trace_path):
+    trace = Trace(trace_path)
+    trace.add("task", task_set=task_set, **task)
+    record = {"id": task["id"], "type": task_type(task), "grader_pass": None}
+    try:
+        record.update(label(task_set, task))
+        start = time.time()
+        status, result = agent(task, trace)
+        record["seconds"] = time.time() - start
+        record["answer"] = result.result
+        status = trace.infra_failure or status
+    except Exception as error:  # a bug in our code or a dead server, not the agent's fault
+        trace.add("error", message=repr(error))
+        status, result = "runner_error", None
+
+    # An API or server failure says nothing about the agent, so it is never graded.
+    if status in ("finished", "early_stop", "step_limit", "crash"):
+        try:
+            record["grader_pass"] = grade(task_set, task, result)
+        except Exception as error:
+            trace.add("error", message=f"grader: {error!r}")
+            if status == "finished":
+                status = "grader_error"
+
+    record.update(
+        status=status,
+        # Only a finished task can pass: crashing is not the same as deciding to do nothing.
+        passed=status == "finished" and record["grader_pass"],
+        orders=len(trace.orders),
+        steps=trace.steps,
+        tokens=trace.tokens,
+        api_errors=trace.api_errors,
+        fhir_errors=trace.fhir_errors,
+    )
+    trace.add("result", orders=trace.orders, **{k: v for k, v in record.items() if k != "orders"})
+    trace.close()
+    return record
+
+
+def run_once(agent, task_set, tasks, run_dir, workers):
+    with fresh_server(), ThreadPoolExecutor(workers) as pool:
+        jobs = [
+            pool.submit(run_task, agent, task_set, t, run_dir / "traces" / f"{t['id']}.jsonl")
+            for t in tasks
+        ]
+        records = [job.result() for job in tqdm(jobs, desc=f"{run_dir.parent.name} {run_dir.name}")]
+    lines = [json.dumps(r) for r in records]
+    (run_dir / "results.jsonl").write_text("\n".join(lines) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser.add_argument("agent", choices=AGENTS)
+    size = parser.add_mutually_exclusive_group()
+    size.add_argument("--smoke", action="store_true", help="only the 5 smoke tasks")
+    size.add_argument("--full", action="store_true", help="confirm a paid run on all 600 tasks")
+    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--workers", type=int, default=4)
+    args = parser.parse_args()
+    if args.agent != "do_nothing" and not (args.smoke or args.full):
+        parser.error("this agent calls a paid model: pass --smoke or --full")
+
+    size_name = "smoke" if args.smoke else "full"
+    out = ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{args.agent}-{size_name}"
+    out.mkdir(parents=True)
+    config = {**vars(args), "model": MODEL, "prompt": Path(PROMPT).name}
+    (out / "config.json").write_text(json.dumps(config, indent=2))
+
+    for task_set in ["new"] if args.smoke else TASK_SETS:
+        tasks = load_tasks(task_set, SMOKE_IDS if args.smoke else None)
+        for i in range(1, args.repeats + 1):
+            run_once(AGENTS[args.agent], task_set, tasks, out / task_set / f"run{i}", args.workers)
+
+    summary = summarize(out)
+    (out / "summary.md").write_text(summary)
+    print(f"\n{summary}\nSaved to {out}")
+
+
+if __name__ == "__main__":
+    main()
