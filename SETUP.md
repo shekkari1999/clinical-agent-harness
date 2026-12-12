@@ -139,7 +139,7 @@ Both failures saved `[]` and were logged as "Successfully processed".
 The commands above run their scripts directly. For evals, use our runner (see `RESULTS.md`).
 
 ```bash
-podman machine set --memory 6144          # once, with the machine stopped
+podman machine stop && podman machine set --memory 6144 && podman machine start   # once
 podman build -t medagentbench-native fhir/ # once, after pulling their image with run_emr.sh
 uv sync
 uv run pytest
@@ -153,3 +153,8 @@ uv run python -m eval.run reference --smoke  # 5 tasks x 3, about $0.40
   config and database onto the same Java version for ARM. It boots in about 20 seconds and the record
   counts match.
 - The runner reads the API key from `vendor/medagentbenchv2/medagentbench_v2/.env`.
+- **Server sizing:** VM 6 GB (was 2 GB; this Mac has 24 GB), CPUs left at 5 of 10, Java heap 3 GB (their
+  script uses 1 GB). The do-nothing run was clean at 4, 8 and 16 workers, peaking at 1.1 GB. More than
+  4 workers was no faster, so 4 is the default.
+- **Undo the VM change:** `podman machine stop && podman machine set --memory 2048 && podman machine start`
+- **Remove the images:** `podman rmi medagentbench-native medagentbench jyxsu6/medagentbench`

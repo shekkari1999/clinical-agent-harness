@@ -24,10 +24,10 @@ def count(resource):
 @contextmanager
 def fresh_server():
     podman("rm", "-f", "-i", NAME)
-    # Same Java settings as vendor/medagentbenchv2/bin/run_emr.sh. Fails if port 8080 is taken.
+    # Like vendor/medagentbenchv2/bin/run_emr.sh, with more heap (theirs is 1 GB). Fails if port 8080 is taken.
     podman(
         "run", "-d", "--rm", "--name", NAME,
-        "-e", "JAVA_TOOL_OPTIONS=-XX:+UseSerialGC -Xms256m -Xmx1024m",
+        "-e", "JAVA_TOOL_OPTIONS=-XX:+UseSerialGC -Xms256m -Xmx3g",
         "-p", "8080:8080", IMAGE,
     )
     try:
