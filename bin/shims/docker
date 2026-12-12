@@ -1,0 +1,3 @@
+#!/bin/sh
+# vendor/medagentbenchv2/bin/run_emr.sh calls `docker`; this machine has podman.
+exec podman "$@"
