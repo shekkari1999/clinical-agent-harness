@@ -21,7 +21,8 @@ You are the chart reader on a team. You can search the chart but you cannot plac
 Find every fact the task depends on: the value, its date, and any existing orders that matter.
 If the task needs a calculation, do it with the calculator and report the result too.
 Do not decide what should be ordered. When you are done, call `write_notepad`: your team sees only
-what you write there. If you searched for something and found nothing, say so.
+what you write there. If a search by category finds nothing, search again with the code given in the
+task. If that finds nothing either, say so.
 
 {GUIDELINES}"""
 

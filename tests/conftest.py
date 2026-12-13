@@ -10,7 +10,7 @@ from openai.types.responses import ResponseFunctionToolCall, ResponseOutputMessa
 
 from eval import agents, recording, run
 
-TASK = {"id": "task1_1", "instruction": "Check patient S1234567", "context": "", "eval_MRN": "S1234567"}
+TASK = {"id": "task1_1", "instruction": "Check patient S1234567. The code is AB-c.", "context": "", "eval_MRN": "S1234567"}
 
 
 class Usage(SimpleNamespace):
@@ -43,7 +43,7 @@ BAD_KEY = api_error(401, openai.AuthenticationError)
 FINISH = call("finish", value=[1])
 ORDER_ARGS = dict(
     resourceType="ServiceRequest",
-    code={"coding": [{"system": "s", "code": "c", "display": "d"}]}, authoredOn="2023-01-01",
+    code={"coding": [{"system": "s", "code": "AB-c", "display": "d"}]}, authoredOn="2023-01-01",
     status="active", intent="order", priority="stat", subject={"reference": "Patient/S1234567"},
     note={"text": "n"}, occurrenceDateTime="2023-01-01",
 )

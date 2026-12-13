@@ -11,6 +11,7 @@ from eval.agents import AGENTS
 from eval.vendor import TaskResult, new_refsol
 from harness.core import MAX_RETRIES, MAX_STEPS, Flags
 from harness import vitals
+from harness.check import check_order
 from harness.run import find_patient_id, run_harness, transcript
 from tests.conftest import FINISH, ORDER, ORDER_ARGS, TASK, call, say
 
@@ -83,7 +84,7 @@ def test_wrong_patient_is_blocked_only_with_the_check(run_script):
 
 
 def test_duplicate_is_blocked(run_script):
-    run_script.record = [{"resourceType": "ServiceRequest", "id": "5", "code": {"coding": [{"code": "C"}]}}]
+    run_script.record = [{"resourceType": "ServiceRequest", "id": "5", "code": {"coding": [{"code": "AB-C"}]}}]
     record, events = run_script(ORDER, FINISH, agent=only(check=True))
     assert record["orders"] == 0
     assert "duplicate" in named(events, "check")[0]["reason"]
@@ -97,6 +98,22 @@ def test_empty_field_is_blocked(run_script):
 
 def test_good_order_passes(run_script):
     assert run_script(ORDER, FINISH, agent=only(check=True))[0]["orders"] == 1
+
+
+@pytest.mark.parametrize("code, allowed", [("AB-c", True), ("c", False), ("AB", False), ("ab-c", False), ("", True)])
+def test_code_must_be_in_the_task_exactly(run_script, code, allowed):
+    concept = {"coding": [{"system": "s", "code": code, "display": "d"}], "text": "CT"}
+    reason = check_order("fhir_service_request_create", {**ORDER_ARGS, "code": concept}, "S1234567", TASK["instruction"])
+    assert (reason is None) == allowed
+
+
+def test_writer_can_correct_a_split_code(run_script):
+    split = call("fhir_service_request_create", **{**ORDER_ARGS, "code": {"coding": [{"system": "AB", "code": "c", "display": "d"}]}})
+    script = [NOTES, decide(True), request(), split, ORDER, FINISH]
+    record, events = run_script(*script, agent=run_harness)
+    assert [e["passed"] for e in named(events, "check")] == [False, True]
+    assert "'c' is not in the task" in json.dumps(run_script.inputs[4]["input"])  # the writer is told why
+    assert record["orders"] == 1
 
 
 # --- team ---

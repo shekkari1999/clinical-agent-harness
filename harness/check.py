@@ -1,5 +1,7 @@
 """The order check: plain rules, no model. Returns the reason to block an order, or None."""
 
+import re
+
 import requests
 
 from eval.recording import WRITE_TOOLS
@@ -12,7 +14,7 @@ REQUIRED = {
 }
 
 
-def check_order(tool_name, order, patient_id):
+def check_order(tool_name, order, patient_id, task_text):
     resource = WRITE_TOOLS[tool_name]
     if order.get("resourceType") != resource:
         return f"resourceType must be {resource}"
@@ -25,6 +27,13 @@ def check_order(tool_name, order, patient_id):
         return "the task does not say which patient this is for"
     if order["subject"].get("reference") != f"Patient/{patient_id}":
         return f"wrong patient: this task is about Patient/{patient_id}"
+    for code in codes(order):
+        # Whole codes only: "1373" must not pass because the task says "NUR1373".
+        if not re.search(rf"(?<![\w-]){re.escape(code)}(?![\w-])", task_text):
+            return (
+                f"code {code!r} is not in the task. Copy the task's code exactly, "
+                "or leave `coding` empty if the task gives no code"
+            )
     return find_duplicate(resource, order, patient_id)
 
 
@@ -48,8 +57,15 @@ def find_duplicate(resource, order, patient_id):
     return None
 
 
+def concept(resource):
+    return resource.get("medicationCodeableConcept") or resource.get("code") or {}
+
+
+def codes(resource):
+    return [coding["code"] for coding in concept(resource).get("coding", []) if coding.get("code")]
+
+
 def names(resource):
     """Every code and name of the thing ordered, in lower case."""
-    concept = resource.get("medicationCodeableConcept") or resource.get("code") or {}
-    found = {concept.get("text")} | {coding.get("code") for coding in concept.get("coding", [])}
+    found = {concept(resource).get("text"), *codes(resource)}
     return {name.strip().lower() for name in found if name and name.strip()}

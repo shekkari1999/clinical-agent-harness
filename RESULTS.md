@@ -160,3 +160,13 @@ returns none and asks for a shorter range, because one patient has 39,467 vitals
 - **The task4_1 failure is unrelated.** The supervisor split the code `NUR1373` into system `NUR` and code
   `1373`, the writer copied it, and the order check let it through. The check does not yet compare codes
   with the task text.
+
+## Code check and reader prompt, 2026-12-12
+
+- **Order check:** an order is blocked if its code is not in the task text exactly as written, so `1373` no
+  longer passes for `NUR1373`. Orders with no code are allowed, because some tasks only name a drug.
+  Checked without a model: all 420 codes the graders require pass.
+- **Reader prompt:** if a search by category finds nothing, search again with the code given in the task.
+  This line came from a smoke task (task3_1), so judge it on other tasks.
+
+**Smoke run pending.** OpenAI rejected the API key (401), so no model has run with these changes yet.
