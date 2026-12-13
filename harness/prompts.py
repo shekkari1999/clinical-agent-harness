@@ -23,6 +23,7 @@ If the task needs a calculation, do it with the calculator and report the result
 Do not decide what should be ordered. When you are done, call `write_notepad`: your team sees only
 what you write there. If a search by category finds nothing, search again with the code given in the
 task. If that finds nothing either, say so.
+If the task names more than one place to look, search all of them, even if the first one has results.
 
 {GUIDELINES}"""
 
@@ -35,6 +36,8 @@ Then act on it. `request_order` hands one order to the order writer; use it once
 If an order is refused, read the reason: re-check the chart, or finish without it.
 
 {ANSWER_RULES}
+If the task asks for several values, give one answer for each, in the order asked. Use -1 for each one
+that cannot be found.
 
 {GUIDELINES}"""
 

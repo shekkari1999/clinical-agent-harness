@@ -121,7 +121,8 @@ class Team(Agent):
         return self.model_step(state, "writer", WRITER, self.write_tools, then="write")
 
     def write(self, state):
-        if reason := self.blocked(state, "writer"):
+        request = json.loads(state["calls"]["supervisor"]["arguments"])
+        if reason := self.blocked(state, "writer", request["status"]):
             failed = state["failed_checks"] + 1
             if failed < MAX_FAILED_CHECKS:
                 reply = self.reply(state, "writer", f"Order blocked. {reason}")

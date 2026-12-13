@@ -249,3 +249,15 @@ This is the only one of the 30 task10 tasks affected.
 New-set cost is the sample mean times 900; the range comes from resampling the 30 tasks. No original task has
 been run with a model, so that column uses the new-to-original ratio from the milestone 1 estimate. Large
 charts drive the cost and hit the rate limit at 4 workers, so a full run will be slow or need fewer workers.
+
+## Three fixes from the sample, 2026-12-13
+
+- **Order check:** a drug or service order is blocked if its status differs from the supervisor's request, so
+  a "stop" can no longer be placed as an active order. Replayed without a model over the 87 orders the writer
+  attempted in past harness runs: it blocks the 4 bad attempts in task2_29 and no others.
+- **Supervisor prompt:** one answer per value asked for, with -1 for each one that cannot be found.
+- **Reader prompt:** search every place the task names, even if the first one has results.
+
+**Not yet run with a model.** The two prompt lines are untested. All three fixes came from the 30-task sample,
+so judge them on other tasks. The plain loop keeps the reference prompt and gets none of them. Searching both
+places should turn task10_10 into a fail, because its grader is wrong.

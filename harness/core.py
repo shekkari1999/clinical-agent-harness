@@ -111,14 +111,14 @@ class Agent:
             self.trace.add("retry", role=role, attempt=state["errors"] + 1, error=repr(error))
             return None, None, f"Error: {error!r}. Fix the call and try again."
 
-    def blocked(self, state, role):
+    def blocked(self, state, role, asked_status=None):
         """Why the order check refuses the role's pending order, or None if it may be placed."""
         if not self.flags.check:
             return None
         call = state["calls"][role]
         try:
             order, text = json.loads(call["arguments"]), f"{self.task['instruction']} {self.task['context']}"
-            reason = check_order(call["name"], order, self.patient_id, text)
+            reason = check_order(call["name"], order, self.patient_id, text, asked_status)
         except requests.RequestException:
             self.trace.infra_failure = "fhir_error"
             raise

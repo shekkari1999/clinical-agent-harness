@@ -116,6 +116,34 @@ def test_writer_can_correct_a_split_code(run_script):
     assert record["orders"] == 1
 
 
+def medication(status):
+    return call(
+        "fhir_medication_request_create", resourceType="MedicationRequest", status=status, intent="order",
+        medicationCodeableConcept={"coding": [], "text": "Heparin"}, authoredOn="2023-01-01",
+        dosageInstruction=[{"route": "SC", "doseAndRate": [
+            {"doseQuantity": {"value": 1, "unit": "u"}, "rateQuantity": {"value": 1, "unit": "u"}}]}],
+        subject={"reference": "Patient/S1234567"},
+    )  # fmt: skip
+
+
+def test_a_stop_request_cannot_become_an_active_order(run_script):
+    stop = request(kind="medication", status="stopped", code=None, name="Heparin")
+    script = [NOTES, decide(True), stop, medication("active"), medication("stopped"), FINISH]
+    record, events = run_script(*script, agent=run_harness)
+    first, second = named(events, "check")
+    assert "the request says 'stopped'" in first["reason"] and second["passed"]
+    assert record["orders"] == 1
+
+
+def test_status_of_a_measurement_is_not_compared():
+    vital = {
+        "resourceType": "Observation", "status": "final", "code": {"text": "BP"}, "valueString": "118/77",
+        "effectiveDateTime": "", "subject": {"reference": "Patient/S1234567"},
+    }  # fmt: skip
+    reason = check_order("fhir_vitals_create", vital, "S1234567", "", asked_status="active")
+    assert reason == "missing: effectiveDateTime"  # it got past the status rule
+
+
 # --- team ---
 
 

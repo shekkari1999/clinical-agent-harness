@@ -14,10 +14,14 @@ REQUIRED = {
 }
 
 
-def check_order(tool_name, order, patient_id, task_text):
+def check_order(tool_name, order, patient_id, task_text, asked_status=None):
+    """asked_status: the status the supervisor requested. None when there is no supervisor."""
     resource = WRITE_TOOLS[tool_name]
     if order.get("resourceType") != resource:
         return f"resourceType must be {resource}"
+    # A measurement has its own statuses, such as "final", so only drug and service orders are compared.
+    if asked_status and resource != "Observation" and order.get("status") != asked_status:
+        return f"status is {order.get('status')!r} but the request says {asked_status!r}. Place the requested order only"
     missing = [field for field in REQUIRED[resource] if not order.get(field)]
     if not names(order):
         missing.append("a code or name for what is ordered")
