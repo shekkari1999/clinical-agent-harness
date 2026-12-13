@@ -1,7 +1,5 @@
 """Our fixes for two of their search tools. Theirs return one page and silently drop the rest."""
 
-from typing import Optional
-
 import requests
 from pydantic import BaseModel, Field
 
@@ -11,15 +9,33 @@ PAGE = 200  # what their other search tools ask for
 VITALS_LIMIT = 500  # one patient has 39,467 vitals, far more than the model can read
 
 
-# Their inputs without `category`: no medication on the server has one, so it always found nothing.
+# Their inputs without `category` and `date`: on this server, searching by either always finds nothing.
 # This is a comment because a docstring here would be sent to the model.
 class MedicationSearch(BaseModel):
-    date: Optional[str] = Field(description="The medication administration date. Null for all dates")
     patient: str = Field(description="The FHIR patient ID.")
 
 
 def search_all_medications(args):
-    return fetch_all("MedicationRequest", args.model_dump(exclude_none=True))
+    """A short line per medication. The full records of one patient come to about 478,000 tokens."""
+    bundle = fetch_all("MedicationRequest", args.model_dump())
+    if bundle.get("resourceType") == "OperationOutcome":  # a server error: the model should see it
+        return bundle
+    return [shorten(entry["resource"]) for entry in bundle.get("entry", [])]
+
+
+def shorten(medication):
+    parts = []
+    for dosage in medication.get("dosageInstruction", []):
+        for amount in dosage.get("doseAndRate", []):
+            quantity = amount.get("doseQuantity", {})
+            parts += [quantity.get("value"), quantity.get("unit")]
+        parts += [dosage.get("route", {}).get("text"), dosage.get("timing", {}).get("code", {}).get("text")]
+    return {
+        "name": medication["medicationCodeableConcept"].get("text"),
+        "status": medication.get("status"),
+        "date": medication.get("authoredOn"),
+        "dose": " ".join(str(part) for part in parts if part is not None),  # such as "81 mg Oral DAILY"
+    }
 
 
 def search_all_vitals(args):

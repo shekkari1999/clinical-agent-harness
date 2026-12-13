@@ -26,7 +26,7 @@ class Flags:
     supervisor: bool = True  # supervisor, reader and writer instead of one agent
     memory: bool = True  # the team shares a notepad instead of raw FHIR JSON
     all_vitals: bool = True  # the vitals search returns every result, not the first 20
-    all_medications: bool = True  # the same for medications (theirs: 200), and no category input
+    all_medications: bool = True  # every medication (theirs: 200), as short lines, and no category or date input
 
 
 BASELINE = Flags(
@@ -70,7 +70,7 @@ class Agent:
                 tool.process = search_all_vitals
             if tool.name == "fhir_medication_request_search" and flags.all_medications:
                 tool.process, tool.input_schema = search_all_medications, MedicationSearch
-                tool.description = "Search for all of a patient's medication orders, optionally by date."
+                tool.description = "Get all of a patient's medication orders."
             tool.process = record_tool(tool, trace)
 
     def model_step(self, state, role, prompt, tools, then):

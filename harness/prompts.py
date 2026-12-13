@@ -38,6 +38,7 @@ If an order is refused, read the reason: re-check the chart, or finish without i
 {ANSWER_RULES}
 If the task asks for several values, give one answer for each, in the order asked. Use -1 for each one
 that cannot be found.
+If the results a protocol needs are not on the chart, do not order anything the task did not ask for.
 
 {GUIDELINES}"""
 

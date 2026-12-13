@@ -247,16 +247,31 @@ def test_too_many_vitals_is_an_error_not_a_silent_cut(monkeypatch):
     assert "start/end" in search.search_all_vitals(NO_INPUTS)
 
 
-def test_medication_search_follows_every_page(monkeypatch):
-    fake_server(monkeypatch, 1291)  # more than the vitals limit, which must not apply here
-    assert search.search_all_medications(NO_INPUTS) == {"entry": list(range(1291))}
+def test_without_a_limit_every_page_is_fetched(monkeypatch):
+    fake_server(monkeypatch, 1291)  # as for medications: the vitals limit must not apply
+    assert len(search.fetch_all("MedicationRequest", {})["entry"]) == 1291
 
 
-@pytest.mark.parametrize("agent, has_category", [(run_harness, False), (LOOP, True)])
-def test_only_the_baseline_can_search_medications_by_category(run_script, agent, has_category):
+def test_a_medication_is_shortened_to_what_the_model_needs():
+    dosage = {"timing": {"code": {"text": "DAILY"}}, "route": {"text": "Oral"},
+              "doseAndRate": [{"doseQuantity": {"value": 81, "unit": "mg"}}]}  # fmt: skip
+    record = {"id": "1", "status": "active", "authoredOn": "2023-09-23", "dosageInstruction": [dosage],
+              "medicationCodeableConcept": {"text": "ASPIRIN 81 MG"}}  # fmt: skip
+    short = {"name": "ASPIRIN 81 MG", "status": "active", "date": "2023-09-23", "dose": "81 mg Oral DAILY"}
+    assert search.shorten(record) == short
+
+
+def test_a_medication_search_error_reaches_the_model(monkeypatch):
+    error = {"resourceType": "OperationOutcome"}
+    monkeypatch.setattr(search, "fetch_all", lambda *args: error)
+    assert search.search_all_medications(NO_INPUTS) == error
+
+
+@pytest.mark.parametrize("agent, inputs", [(run_harness, {"patient"}), (LOOP, {"patient", "category", "date"})])
+def test_only_the_baseline_can_filter_medications(run_script, agent, inputs):
     run_script(FINISH, agent=agent)
     tool = next(t for t in run_script.inputs[0]["tools"] if t["name"] == "fhir_medication_request_search")
-    assert ("category" in json.dumps(tool)) == has_category
+    assert set(tool["parameters"]["properties"]) == inputs
 
 
 def test_vitals_search_takes_a_date_range(monkeypatch):

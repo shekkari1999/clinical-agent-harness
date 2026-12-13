@@ -329,3 +329,17 @@ Checked on the real server without a model; **no task has been run with it yet**
   trace so far shows the model using it, and it is unchanged.
 
 The category came from their tool's input description, which lists four supported values.
+
+### Shorter medication lists and one supervisor line, 2026-12-13
+
+- **Medication search:** the date input is gone too, and the model now gets one short line per medication
+  (name, status, date, dose with route and frequency) instead of the full record. Checked on the real server
+  without a model, for all 76 patients behind those 120 tasks: every one of their 17,532 medications is kept
+  with no field blank. By estimate the average list drops from 52,000 to 10,000 tokens and the largest from
+  478,000 to 88,000, well under the rate limit.
+- **Supervisor prompt:** if the results a protocol needs are not on the chart, do not order anything the task
+  did not ask for. Aimed at task6_4 and task6_19, where it ordered labs nobody asked for.
+- **Not yet run with a model.** The loop gets neither change, so from here the harness also has a cheaper
+  medication list. Runs with `--no-all_medications` would show how much of any gain comes from that.
+- **Known limit:** the server caches searches for about a minute, so a second medication search right after
+  an order does not show that order. The order check already avoids the cache.
