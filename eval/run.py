@@ -12,11 +12,14 @@ import argparse
 import dataclasses
 import functools
 import json
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import langsmith
 import requests
+from langsmith.run_trees import get_cached_client
 from tqdm import tqdm
 
 from eval.agents import AGENTS
@@ -73,10 +76,19 @@ def run_task(agent, task_set, task, trace_path):
     return record
 
 
+def run_task_traced(agent, task_set, task, trace_path):
+    """One LangSmith trace per task, for every agent. Without --langsmith this only calls run_task."""
+    info = {"task_set": task_set, "run": str(trace_path.parent.parent.relative_to(ROOT / "runs"))}
+    with langsmith.trace(task["id"], inputs={"instruction": task["instruction"]}, metadata=info) as root:
+        record = run_task(agent, task_set, task, trace_path)
+        root.end(outputs=record)
+    return record
+
+
 def run_once(agent, task_set, tasks, run_dir, workers):
     with fresh_server(), ThreadPoolExecutor(workers) as pool:
         jobs = [
-            pool.submit(run_task, agent, task_set, t, run_dir / "traces" / f"{t['id']}.jsonl")
+            pool.submit(run_task_traced, agent, task_set, t, run_dir / "traces" / f"{t['id']}.jsonl")
             for t in tasks
         ]
         records = [job.result() for job in tqdm(jobs, desc=f"{run_dir.parent.name} {run_dir.name}")]
@@ -92,6 +104,7 @@ def main():
     size.add_argument("--full", action="store_true", help="confirm a paid run on all 600 tasks")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--langsmith", action="store_true", help="send traces, chart data included, to LangSmith")
     flags = [field.name for field in dataclasses.fields(Flags)]
     for flag in flags:
         parser.add_argument(f"--no-{flag}", action="store_true", help=f"harness without its {flag}")
@@ -105,6 +118,12 @@ def main():
     if args.agent != "do_nothing" and not (args.smoke or args.full):
         parser.error("this agent calls a paid model: pass --smoke or --full")
 
+    if args.langsmith and not os.environ.get("LANGSMITH_API_KEY"):
+        parser.error("--langsmith needs LANGSMITH_API_KEY in .env at the project root")
+    # Set both ways, so a stray environment variable cannot turn it on. _V2 overrides the others.
+    os.environ["LANGSMITH_TRACING_V2"] = str(args.langsmith).lower()
+    os.environ.setdefault("LANGSMITH_PROJECT", "clinical-agent-harness")
+
     size_name = "smoke" if args.smoke else "full"
     out = ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}-{size_name}"
     out.mkdir(parents=True)
@@ -116,6 +135,8 @@ def main():
         for i in range(1, args.repeats + 1):
             run_once(agent, task_set, tasks, out / task_set / f"run{i}", args.workers)
 
+    if args.langsmith:
+        get_cached_client().flush()  # send what is still queued
     summary = summarize(out)
     (out / "summary.md").write_text(summary)
     print(f"\n{summary}\nSaved to {out}")

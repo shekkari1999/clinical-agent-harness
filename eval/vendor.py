@@ -14,7 +14,8 @@ PROMPT = VENDOR / "src/prompts/new_system.txt"
 
 sys.dont_write_bytecode = True  # no __pycache__ inside vendor/
 sys.path.insert(0, str(VENDOR))
-load_dotenv(VENDOR / ".env")
+load_dotenv(VENDOR / ".env")  # OPENAI_API_KEY
+load_dotenv(ROOT / ".env")  # LANGSMITH_API_KEY, only needed for --langsmith
 
 import src.agent as medagent  # noqa: E402
 from src.medagentbenchevals import new_refsol, refsol  # noqa: E402

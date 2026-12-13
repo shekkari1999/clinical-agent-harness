@@ -158,3 +158,19 @@ uv run python -m eval.run reference --smoke  # 5 tasks x 3, about $0.40
   4 workers was no faster, so 4 is the default.
 - **Undo the VM change:** `podman machine stop && podman machine set --memory 2048 && podman machine start`
 - **Remove the images:** `podman rmi medagentbench-native medagentbench jyxsu6/medagentbench`
+
+## LangSmith tracing (optional, off by default)
+
+```bash
+uv run python -m eval.run harness --smoke --langsmith
+```
+
+Needs `LANGSMITH_API_KEY` in `.env` at the project root (gitignored). On the EU server, also add
+`LANGSMITH_ENDPOINT=https://eu.api.smith.langchain.com`.
+
+- **This sends the benchmark's de-identified chart data, prompts and answers to LangSmith's servers.**
+  Without the flag nothing is sent, even if a LangSmith variable is set in your shell.
+- Traces go to the project `clinical-agent-harness`, one per task, named after the task. Each shows the
+  graph steps, model calls with tokens, tool calls, the score, and the git commit.
+- The JSONL traces in `runs/` are still written and are what scoring uses. If LangSmith is down, the run
+  carries on.

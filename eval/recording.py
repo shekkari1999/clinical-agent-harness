@@ -5,6 +5,8 @@ import time
 
 import openai
 import requests
+from langsmith import traceable
+from langsmith.wrappers import wrap_openai
 
 MAX_ATTEMPTS = 5
 # Tool name -> the FHIR resource it creates.
@@ -17,7 +19,8 @@ WRITE_TOOLS = {
 
 @functools.lru_cache
 def openai_client():
-    return openai.OpenAI(max_retries=0, timeout=120)  # we retry ourselves, so we can log it
+    client = openai.OpenAI(max_retries=0, timeout=120)  # we retry ourselves, so we can log it
+    return wrap_openai(client)  # does nothing unless --langsmith is on
 
 
 class RecordingClient:
@@ -69,7 +72,7 @@ def is_transient(error):
 
 
 def record_tool(tool, trace):
-    original = tool.process
+    original = traceable(tool.process, name=tool.name, run_type="tool")
 
     def process(args):
         call = {"name": tool.name, "arguments": args.model_dump()}
