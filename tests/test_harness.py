@@ -148,6 +148,24 @@ VITAL = {
 }  # fmt: skip
 
 
+HEPARIN = json.loads(medication("active").output[0].arguments)
+
+
+@pytest.mark.parametrize("stopped, record_id, allowed", [
+    (None, "5", False),  # still active
+    ("Heparin", "5", True),  # stopped in this task, so it can be replaced
+    ("Warfarin", "5", False),  # a different drug was stopped
+    ("Heparin", "9", False),  # the replacement itself: never place it twice
+])  # fmt: skip
+def test_a_stopped_order_can_be_replaced_once(run_script, stopped, record_id, allowed):
+    run_script.record = [{"resourceType": "MedicationRequest", "id": record_id, "medicationCodeableConcept": {"text": "HEPARIN"}}]
+    placed = [{**HEPARIN, "id": "9"}] if record_id == "9" else []
+    if stopped:
+        placed.append({**HEPARIN, "id": "8", "status": "stopped", "medicationCodeableConcept": {"text": stopped}})
+    reason = check_order("fhir_medication_request_create", HEPARIN, "S1234567", "", placed=placed)
+    assert (reason is None) == allowed
+
+
 def test_status_of_a_measurement_is_not_compared():
     vital = {**VITAL, "effectiveDateTime": ""}
     reason = check_order("fhir_vitals_create", vital, "S1234567", "", asked_status="active")
@@ -160,6 +178,15 @@ def test_a_recorded_value_must_be_in_the_task_whole(monkeypatch, value, allowed)
     vital = {**VITAL, "valueString": value}
     reason = check_order("fhir_vitals_create", vital, "S1234567", 'The BP is "118/77 mmHg".')
     assert (reason is None) == allowed
+
+
+def test_the_team_can_stop_an_order_and_replace_it(run_script):
+    """The whole path: the orders placed earlier in the task reach the check."""
+    run_script.record = [{"resourceType": "MedicationRequest", "id": "5", "medicationCodeableConcept": {"text": "Heparin"}}]
+    stop = request(kind="medication", status="stopped", code=None, name="Heparin")
+    new = request(kind="medication", code=None, name="Heparin", dose="1 u", route="SC")
+    script = [ROUTE_CHART, NOTES, decide(True), stop, medication("stopped"), new, medication("active"), FINISH]
+    assert run_script(*script, agent=run_harness)[0]["orders"] == 2
 
 
 # --- routing ---

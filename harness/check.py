@@ -14,8 +14,9 @@ REQUIRED = {
 }
 
 
-def check_order(tool_name, order, patient_id, task_text, asked_status=None):
-    """asked_status: the status the supervisor requested. None when there is no supervisor."""
+def check_order(tool_name, order, patient_id, task_text, asked_status=None, placed=()):
+    """asked_status: the status the supervisor requested. None when there is no supervisor.
+    placed: the orders already placed in this task."""
     resource = WRITE_TOOLS[tool_name]
     if order.get("resourceType") != resource:
         return f"resourceType must be {resource}"
@@ -43,10 +44,10 @@ def check_order(tool_name, order, patient_id, task_text, asked_status=None):
                 f"code {code!r} is not in the task. Copy the task's code exactly, "
                 "or leave `coding` empty if the task gives no code"
             )
-    return find_duplicate(resource, order, patient_id)
+    return find_duplicate(resource, order, patient_id, placed)
 
 
-def find_duplicate(resource, order, patient_id):
+def find_duplicate(resource, order, patient_id, placed=()):
     """Match on the exact code or name. The record keeps old drugs active for years, so matching
     similar names would block orders that are needed."""
     if resource != "Observation" and order["status"] != "active":
@@ -60,7 +61,13 @@ def find_duplicate(resource, order, patient_id):
     fresh = {"Cache-Control": "no-cache"}
     response = requests.get(f"{API_BASE}{resource}", params=query, headers=fresh, timeout=60)
     response.raise_for_status()
+    # A stop is saved as a new record, so the old order still looks active. Skip what this task stopped,
+    # but not what it placed itself: a replacement must not be placed twice.
+    stopped = {name for p in placed if p.get("status") == "stopped" for name in names(p)}
+    placed_ids = {p["id"] for p in placed}
     for entry in response.json().get("entry", []):
+        if names(entry["resource"]) & stopped and entry["resource"]["id"] not in placed_ids:
+            continue
         if names(entry["resource"]) & names(order):
             return f"duplicate: {resource}/{entry['resource']['id']} is already on the record"
     return None

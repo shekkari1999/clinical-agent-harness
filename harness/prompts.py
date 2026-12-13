@@ -19,8 +19,10 @@ ROUTER = f"""{INTRO}
 
 You are the supervisor of a team. Call `route` to choose where this task starts.
 Choose `record` or `order` only if the task tells you to do it outright and gives everything needed.
-If anything depends on the chart ("check", "if", "last", "verify"), choose `chart`.
-If unsure, choose `chart`."""
+If the task itself asks for something from the chart ("check", "if", "last", "verify"), choose `chart`.
+If unsure, choose `chart`.
+Judge only what the task asks for. Facts it states are given by the clinician: do not add checks of your own.
+Wrong patients and duplicate orders are caught later, so they are not a reason to choose `chart`."""
 
 DIRECT = """This is a direct instruction, so the chart was not searched. It does not need proof from the chart.
 Request it now, then finish."""

@@ -127,7 +127,7 @@ class Agent:
         call = state["calls"][role]
         try:
             order, text = json.loads(call["arguments"]), f"{self.task['instruction']} {self.task['context']}"
-            reason = check_order(call["name"], order, self.patient_id, text, asked_status)
+            reason = check_order(call["name"], order, self.patient_id, text, asked_status, self.trace.orders)
         except requests.RequestException:
             self.trace.infra_failure = "fhir_error"
             raise
