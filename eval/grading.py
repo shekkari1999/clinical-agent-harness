@@ -45,13 +45,17 @@ def load_tasks(task_set, ids=None):
     return [t for t in tasks if ids is None or t["id"] in ids]
 
 
-def sample_ids(per_type=3, seed=0):
-    """The same random new tasks every time, a few of each type, never a smoke task."""
+def sample_ids(number=1, per_type=3):
+    """Sample 1, 2, ...: the same random new tasks every time, a few of each type. Samples never
+    share a task with each other or with the smoke tasks."""
+    used = set(SMOKE_IDS)
+    for earlier in range(1, number):
+        used.update(sample_ids(earlier, per_type))
     by_type = {}
     for task in load_tasks("new"):
-        if task["id"] not in SMOKE_IDS:
+        if task["id"] not in used:
             by_type.setdefault(task_type(task), []).append(task["id"])
-    rng = random.Random(seed)
+    rng = random.Random(number - 1)
     return [task_id for ids in by_type.values() for task_id in rng.sample(ids, per_type)]
 
 

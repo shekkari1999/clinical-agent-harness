@@ -62,3 +62,8 @@ def test_sample_is_fixed_and_leaves_out_smoke_tasks():
     assert ids == grading.sample_ids()
     assert len(set(ids)) == 30
     assert not set(ids) & set(grading.SMOKE_IDS)
+
+
+def test_samples_never_overlap():
+    first, second, third = (set(grading.sample_ids(n)) for n in (1, 2, 3))
+    assert len(first | second | third) == 90

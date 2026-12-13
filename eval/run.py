@@ -102,7 +102,7 @@ def main():
     parser.add_argument("agent", choices=AGENTS)
     size = parser.add_mutually_exclusive_group()
     size.add_argument("--smoke", action="store_true", help="only the 5 smoke tasks")
-    size.add_argument("--sample", action="store_true", help="30 of the new tasks, 3 of each type")
+    size.add_argument("--sample", type=int, nargs="?", const=1, help="30 new tasks; --sample 2 picks 30 others")
     size.add_argument("--full", action="store_true", help="confirm a paid run on all 600 tasks")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--workers", type=int, default=4)
@@ -126,8 +126,8 @@ def main():
     os.environ["LANGSMITH_TRACING_V2"] = str(args.langsmith).lower()
     os.environ.setdefault("LANGSMITH_PROJECT", "clinical-agent-harness")
 
-    size_name = "smoke" if args.smoke else "sample" if args.sample else "full"
-    ids = SMOKE_IDS if args.smoke else sample_ids() if args.sample else None
+    size_name = "smoke" if args.smoke else f"sample{args.sample}" if args.sample else "full"
+    ids = SMOKE_IDS if args.smoke else sample_ids(args.sample) if args.sample else None
     out = ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}-{size_name}"
     out.mkdir(parents=True)
     config = {**vars(args), "model": MODEL, "prompt": Path(PROMPT).name}
