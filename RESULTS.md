@@ -21,7 +21,7 @@ Output goes to `runs/<time>-<agent>-<size>/` (gitignored: traces contain chart d
 ## Scoring rules
 
 - **API or server failures are never graded.** They leave the pass-rate denominator and show under
-  health. API errors that may clear up are tried up to 5 times; a bad key or empty quota is not retried.
+  health. API errors that may clear up are tried up to 8 times; a bad key or empty quota is not retried.
 - **Only a finished task can pass.** A crash or early stop counts as a fail, even where doing nothing was
   correct. Their script would pass it; the report counts how often the two differ.
 - **Action success** covers the 182 new tasks the do-nothing agent fails. 30 of those (task3) ask for a
@@ -180,3 +180,72 @@ No wrong orders, crashes, early stops or API errors.
   code. The line was written from this task, so this is not evidence that it helps elsewhere.
 - **The code check did not cause the task4_1 gain.** All 9 orders had the right code, so it blocked nothing.
   The `NUR1373` split simply did not happen this time. Only unit tests have made the check block.
+
+## 30-task sample: full harness vs plain loop, 2026-12-12
+
+The same 30 new-set tasks for both, 3 of each type, picked with a fixed seed, no smoke tasks. One run each,
+gpt-4.1. The harness did not change between the runs.
+
+```bash
+uv run python -m eval.run harness --sample --repeats 1 --langsmith
+```
+
+| | Full harness | Plain loop |
+|---|---|---|
+| Passed | **25/30** | **22/30** |
+| Action success | 16/20 | 12/20 |
+| Tasks given an order they did not need (of 13) | 1 (2 orders) | 0 |
+| Early stops / step limit | 0 / 1 | 4 / 0 |
+| Cost per task: mean / median / highest | $0.064 / $0.037 / $0.25 | $0.072 / $0.028 / $0.35 |
+| Steps per task | 7.1 | 3.1 |
+
+| Passed, of 3 | task1 | task2 | task3 | task4 | task5 | task6 | task7 | task8 | task9 | task10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Harness | 3 | 2 | 1 | 3 | 3 | 2 | 2 | 3 | 3 | 3 |
+| Loop | 3 | 1 | 2 | 3 | 3 | 3 | 2 | 2 | 3 | 0 |
+
+**This does not show that the harness is better.** It won 5 tasks the loop lost and lost 2 the loop won. A
+split that uneven is likely by chance (sign test p = 0.45). Three of the 5 wins are one type, task10.
+
+**Three tasks were rerun.** Harness task7_6 and task8_25 and loop task5_10 ended in OpenAI rate-limit errors
+(450,000 tokens per minute), so they were not graded. Each was run again alone after the runner was changed
+to wait longer, and all 3 passed. The table includes them; `summary.md` in the run folders does not. Seconds
+per task are left out because they include the waiting.
+
+### Why the harness failed
+
+| Task | Cause |
+|---|---|
+| task3_17, task3_18 | **Answer format.** It correctly found no readings in either time window, but returned `[-1]`. The grader wants one value per window: `[-1, -1]`. This applies to 14 of the 30 task3 tasks |
+| task2_29 | **Wrong order placed.** The supervisor asked to stop the old heparin; the writer placed a new active heparin order instead. The order check passed it, because it never compares the order with the request. Blocked retries then used up the 20 steps |
+| task6_19 | **Unneeded orders.** With no TSH or FT4 on the chart, it ordered both. The protocol does not cover that case |
+| task7_18 | **Probably not its fault.** The grader requires stopping a QT-prolonging drug, but none of the drugs it lists are on this chart. The harness ordered the ECG and said there was nothing to stop |
+
+task2_29 is the serious one: a "stop" became a "start". It was the only mismatch in the 22 orders placed.
+
+### Why the loop failed
+
+- **Early stops (4):** task7_18, task8_5, task10_19, task10_24. It described its next step without calling a
+  tool, which ends the task.
+- **Duplicates left active (2):** task2_14 and task2_29. It stopped none of them.
+- **Answer format (1):** task3_17, as above.
+- **Grader error (1):** task10_10, below.
+
+### The task10_10 grader is wrong
+
+The last COVID vaccine on the chart is a medication record from 2022-12-30, under 12 months old, so no
+booster is due. The grader only counts medication records marked `completed`, and all 21,991 on this server
+are `active`. The harness never searched medications, ordered the booster and **passed**. The loop found the
+record, ordered nothing and **failed**. Scores above are as graded; judged by the chart it would be 24 to 23.
+This is the only one of the 30 task10 tasks affected.
+
+### Full-run estimate, updated (600 tasks x 3)
+
+| | New 300 x 3 | Original 300 x 3 | Total |
+|---|---|---|---|
+| Full harness | $58 | $38 | **about $95** ($70 to $120) |
+| Plain loop | $65 | $42 | **about $107** ($70 to $150) |
+
+New-set cost is the sample mean times 900; the range comes from resampling the 30 tasks. No original task has
+been run with a model, so that column uses the new-to-original ratio from the milestone 1 estimate. Large
+charts drive the cost and hit the rate limit at 4 workers, so a full run will be slow or need fewer workers.
