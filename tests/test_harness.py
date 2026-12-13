@@ -3,12 +3,14 @@
 import functools
 import json
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
 from eval.agents import AGENTS
 from eval.vendor import TaskResult, new_refsol
 from harness.core import MAX_RETRIES, MAX_STEPS, Flags
+from harness import vitals
 from harness.run import find_patient_id, run_harness, transcript
 from tests.conftest import FINISH, ORDER, ORDER_ARGS, TASK, call, say
 
@@ -33,7 +35,7 @@ def request(**changes):
 
 
 def only(**flags):
-    off = dict(recovery=False, check=False, supervisor=False, memory=False)
+    off = dict(recovery=False, check=False, supervisor=False, memory=False, all_vitals=False)
     return functools.partial(run_harness, flags=Flags(**{**off, **flags}))
 
 
@@ -169,3 +171,36 @@ def test_their_grader_can_read_our_orders():
     result = TaskResult(result="[]", history=transcript([order, order], []))
     posts = new_refsol.extract_posts(result)
     assert posts == [("http://localhost:8080/fhir/ServiceRequest", ORDER_ARGS)] * 2
+
+
+# --- vitals search ---
+
+
+def search_vitals(monkeypatch, total):
+    """Search a fake server that holds `total` vitals and serves them in pages of 200."""
+
+    def get(url, params=None):
+        start = 0 if params else int(url)
+        bundle = {"entry": list(range(start, min(start + 200, total))), "link": []}
+        if start + 200 < total:
+            bundle["link"] = [{"relation": "next", "url": str(start + 200)}]
+        return SimpleNamespace(json=lambda: bundle, raise_for_status=lambda: None)
+
+    monkeypatch.setattr(vitals.requests, "get", get)
+    return vitals.search_all_vitals(SimpleNamespace(model_dump=lambda **kwargs: {}))
+
+
+def test_vitals_search_follows_every_page(monkeypatch):
+    assert search_vitals(monkeypatch, 450) == {"entry": list(range(450))}
+
+
+def test_too_many_vitals_is_an_error_not_a_silent_cut(monkeypatch):
+    assert "start/end" in search_vitals(monkeypatch, 5000)
+
+
+def test_vitals_search_takes_a_date_range(monkeypatch):
+    sent = {}
+    reply = SimpleNamespace(json=lambda: {"resourceType": "Bundle"})
+    monkeypatch.setattr(vitals.requests, "get", lambda url, params: sent.update(params) or reply)
+    vitals.search_all_vitals(SimpleNamespace(model_dump=lambda **kwargs: {"date": "2023-01-01/2023-01-02"}))
+    assert sent["date"] == ["ge2023-01-01", "le2023-01-02"]

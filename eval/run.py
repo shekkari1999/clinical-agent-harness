@@ -9,6 +9,7 @@ Agents: do_nothing; reference (theirs); loop (our plain tool-loop baseline); har
 """
 
 import argparse
+import dataclasses
 import functools
 import json
 import time
@@ -91,10 +92,11 @@ def main():
     size.add_argument("--full", action="store_true", help="confirm a paid run on all 600 tasks")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--workers", type=int, default=4)
-    for flag in ("recovery", "check", "supervisor", "memory"):
+    flags = [field.name for field in dataclasses.fields(Flags)]
+    for flag in flags:
         parser.add_argument(f"--no-{flag}", action="store_true", help=f"harness without its {flag}")
     args = parser.parse_args()
-    off = [f for f in ("recovery", "check", "supervisor", "memory") if getattr(args, f"no_{f}")]
+    off = [f for f in flags if getattr(args, f"no_{f}")]
     if off and args.agent != "harness":
         parser.error("the --no-... flags only apply to the harness")
     agent, name = AGENTS[args.agent], "-".join([args.agent, *(f"no_{f}" for f in off)])

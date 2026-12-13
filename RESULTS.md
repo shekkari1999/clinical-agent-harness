@@ -135,10 +135,28 @@ with no recovery.
 
 ## What to look at next
 
-- **The notepad can hide a bad search (task3_1).** `fhir_vitals_search` returns only the first 20 results
-  and heart rate is not among them. The reader sometimes writes "no heart rate found", and the supervisor
-  has no way to tell. With raw data it sent the reader back and passed 3/3, at twice the cost. Not fixed:
-  tuning on a smoke task would bias the comparison.
+- **task3_1 looks for heart rate in the wrong place.** Corrected: this file first blamed the vitals search
+  for returning only 20 results. That was wrong; see the vitals fix below. The `HEARTRATE` readings the
+  task asks about (all 1,043 on the server) are filed as lab results, so a vitals search never returns
+  them. Only `fhir_observation_search` with that code does. When the reader does not try it, it writes "no
+  heart rate found", and the supervisor has only the notepad to go on.
 - **The order check never blocked anything here**: all the orders it saw were valid. Only the unit tests
   have exercised it, so these runs say nothing about its value.
 - **task10_2 is the early stop from milestones 0 and 1.** The full harness passed it 3/3.
+
+## Vitals search fix, 2026-12-12
+
+`harness/vitals.py` replaces their `fhir_vitals_search` in the harness only (`--no-all_vitals` turns it
+off). It fetches every page, 200 at a time, and accepts a `start/end` date range. Above 500 results it
+returns none and asks for a shorter range, because one patient has 39,467 vitals.
+
+| Full harness, 5 tasks x 3 | Passed | task3_1 | task4_1 | Cost per task |
+|---|---|---|---|---|
+| Before the fix | 13/15 | 1/3 | 3/3 | $0.036 |
+| With the fix | 12/15 | 1/3 | 2/3 | $0.035 |
+
+- **It works, but does not help task3_1.** In all 3 runs the reader narrowed the range and got the complete
+  list: 3 vitals, none of them heart rate. The run that passed also searched labs for `HEARTRATE`.
+- **The task4_1 failure is unrelated.** The supervisor split the code `NUR1373` into system `NUR` and code
+  `1373`, the writer copied it, and the order check let it through. The check does not yet compare codes
+  with the task text.

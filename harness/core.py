@@ -12,6 +12,7 @@ from eval.recording import RecordingClient, record_tool
 from eval.server import API_BASE
 from eval.vendor import MODEL, medagent
 from harness.check import check_order
+from harness.vitals import search_all_vitals
 
 MAX_STEPS = 20  # model calls per task, all roles together. A team task needs about 8.
 MAX_RETRIES = 3  # per tool call, when the tool fails
@@ -24,9 +25,10 @@ class Flags:
     check: bool = True  # rules run before every order
     supervisor: bool = True  # supervisor, reader and writer instead of one agent
     memory: bool = True  # the team shares a notepad instead of raw FHIR JSON
+    all_vitals: bool = True  # the vitals search returns every result, not the first 20
 
 
-BASELINE = Flags(recovery=False, check=False, supervisor=False, memory=False)
+BASELINE = Flags(recovery=False, check=False, supervisor=False, memory=False, all_vitals=False)
 
 
 class State(TypedDict):
@@ -58,9 +60,11 @@ def user(text):
 class Agent:
     def __init__(self, task, trace, flags, patient_id):
         self.task, self.trace, self.flags, self.patient_id = task, trace, flags, patient_id
-        # The reference agent's exact tools, recorded in the trace.
+        # The reference agent's tools, recorded in the trace.
         self.fhir_tools = medagent.MedAgent("", fhir_api_base=API_BASE).tools
         for tool in self.fhir_tools:
+            if tool.name == "fhir_vitals_search" and flags.all_vitals:
+                tool.process = search_all_vitals
             tool.process = record_tool(tool, trace)
 
     def model_step(self, state, role, prompt, tools, then):
