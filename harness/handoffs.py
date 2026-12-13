@@ -21,7 +21,10 @@ class Finding(BaseModel):
 
 
 class Notepad(BaseModel):
-    findings: list[Finding] = Field(description="Only facts that matter for this task")
+    findings: list[Finding] = Field(description="Only facts found on the chart that matter for this task")
+    not_done_yet: list[str] = Field(
+        description="What the task may still need, such as an order that is not on the chart. Empty if nothing"
+    )
     notes: str = Field(description="Calculation results, and what you searched for but did not find")
 
 
@@ -40,7 +43,9 @@ class OrderRequest(BaseModel):
     )
     status: Literal["active", "stopped"] = Field(description="stopped: discontinue a medication")
     patient_id: str
-    code_system: Optional[str] = Field(description="Such as http://loinc.org")
+    code_system: Optional[str] = Field(
+        description="The full address, such as http://loinc.org, or http://hl7.org/fhir/sid/ndc for an NDC"
+    )
     code: Optional[str] = Field(description="The exact code given in the task")
     name: str = Field(description="Name of the drug, test, procedure or measurement")
     date: str = Field(description="When it is ordered or measured, as an ISO date and time")

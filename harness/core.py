@@ -40,7 +40,7 @@ class State(TypedDict):
 
     messages: dict  # role -> its conversation
     calls: dict  # role -> the tool call it is waiting on
-    notepad: dict  # patient_id, findings, notes, decision
+    notepad: dict  # patient_id, findings, not_done_yet, notes, decision
     reads: list  # raw FHIR responses, shown to the team when memory is off
     steps: int
     errors: int  # failed attempts at the current tool call
@@ -50,7 +50,7 @@ class State(TypedDict):
 
 
 def new_state(patient_id):
-    notepad = {"patient_id": patient_id, "findings": [], "notes": [], "decision": None}
+    notepad = {"patient_id": patient_id, "findings": [], "not_done_yet": [], "notes": [], "decision": None}
     return State(
         messages={}, calls={}, notepad=notepad, reads=[], steps=0, errors=0, failed_checks=0,
         status="", answer=[],

@@ -12,6 +12,7 @@ from eval.vendor import TaskResult, new_refsol
 from harness.core import MAX_RETRIES, MAX_STEPS, Flags
 from harness import search
 from harness.check import check_order
+from harness.handoffs import REQUEST_ORDER
 from harness.run import find_patient_id, run_harness, transcript
 from tests.conftest import FINISH, ORDER, ORDER_ARGS, TASK, call, say
 
@@ -19,7 +20,14 @@ LOOP = AGENTS["loop"]
 BAD_CALL = call("calculator", expression="max([1, 2])")
 GOOD_CALL = call("calculator", expression="1 + 1")
 SEARCH = call("fhir_condition_search", search_params={"patient": "S1234567", "code": None}, explanation="x")
-NOTES = call("write_notepad", findings=[{"name": "CT", "value": "done", "date": "2020-01-01"}], notes="none")
+
+
+def notes(not_done_yet=()):
+    ct = {"name": "CT", "value": "done", "date": "2020-01-01"}
+    return call("write_notepad", findings=[ct], not_done_yet=list(not_done_yet), notes="none")
+
+
+NOTES = notes()
 WRONG_PATIENT = call("fhir_service_request_create", **{**ORDER_ARGS, "subject": {"reference": "Patient/S7654321"}})
 
 
@@ -264,6 +272,30 @@ def test_supervisor_can_send_the_reader_back(run_script):
     record, _ = run_script(ROUTE_CHART, NOTES, decide(True), again, NOTES, decide(False), FINISH, agent=run_harness)
     assert record["status"] == "finished"
     assert "Any newer CT?" in json.dumps(run_script.inputs[4]["input"])
+
+
+def test_the_notepad_keeps_needed_orders_apart_from_the_chart(run_script):
+    again = call("read_chart", question="Anything else?")
+    script = [ROUTE_CHART, notes(["order potassium"]), decide(True), again, notes(["order a lab"]), decide(False), FINISH]
+    _, events = run_script(*script, agent=run_harness)
+    assert "not_done_yet" in json.dumps(run_script.inputs[2]["input"])  # the supervisor sees the list
+    first, second = named(events, "notepad")
+    assert first["not_done_yet"] == ["order potassium"]
+    assert "potassium" not in json.dumps(first["findings"])
+    assert second["not_done_yet"] == ["order a lab"]  # the newer list replaces the older one
+    assert len(second["findings"]) == 2  # findings add up
+
+
+def test_a_drug_without_a_code_is_placed_without_one(run_script):
+    heparin = request(kind="medication", code_system=None, code=None, name="Heparin", dose="1 u", route="SC")
+    script = [ROUTE_CHART, NOTES, decide(True), heparin, medication("active"), FINISH]
+    record, events = run_script(*script, agent=run_harness)
+    assert (record["orders"], named(events, "check")[0]["passed"]) == (1, True)
+    assert "Never make up a code" in run_script.inputs[4]["input"][0]["content"]  # the writer is told
+
+
+def test_the_order_request_asks_for_the_full_ndc_address():
+    assert "http://hl7.org/fhir/sid/ndc" in json.dumps(REQUEST_ORDER.json_schema())
 
 
 @pytest.mark.parametrize("memory", [True, False])

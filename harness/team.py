@@ -85,6 +85,7 @@ class Team(Agent):
         notepad = {
             **state["notepad"],
             "findings": state["notepad"]["findings"] + [f.model_dump() for f in args.findings],
+            "not_done_yet": args.not_done_yet,  # replaced, not added to: an older list may be out of date
             "notes": state["notepad"]["notes"] + [args.notes],
         }
         self.trace.add("notepad", **notepad)
