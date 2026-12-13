@@ -31,6 +31,11 @@ def check_order(tool_name, order, patient_id, task_text, asked_status=None):
         return "the task does not say which patient this is for"
     if order["subject"].get("reference") != f"Patient/{patient_id}":
         return f"wrong patient: this task is about Patient/{patient_id}"
+    if resource == "Observation":
+        # Whole values only: "118" must not pass because the task says "118/77 mmHg".
+        value = order["valueString"]
+        if not re.search(rf"(?<![\w/.]){re.escape(value)}(?![\w/.])", task_text):
+            return f"value {value!r} is not in the task. Copy the whole value exactly, as one entry"
     for code in codes(order):
         # Whole codes only: "1373" must not pass because the task says "NUR1373".
         if not re.search(rf"(?<![\w-]){re.escape(code)}(?![\w-])", task_text):

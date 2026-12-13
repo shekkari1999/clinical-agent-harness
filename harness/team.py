@@ -1,5 +1,7 @@
 """Supervisor, chart reader and order writer.
 
+  supervisor: route        does the task need the chart? a direct instruction skips to act
+    |
   reader <-> read          search until the notepad is written
     |
   supervisor: decide       is an order needed? always its own step
@@ -17,8 +19,8 @@ from langgraph.types import Command
 
 from eval.recording import WRITE_TOOLS
 from harness.core import Agent, State, user
-from harness.handoffs import DECIDE, READ_CHART, REQUEST_ORDER, WRITE_NOTEPAD, problem_with
-from harness.prompts import READER, SUPERVISOR, WRITER, task_message
+from harness.handoffs import DECIDE, READ_CHART, REQUEST_ORDER, ROUTE, WRITE_NOTEPAD, problem_with
+from harness.prompts import DIRECT, READER, ROUTER, SUPERVISOR, WRITER, task_message
 
 MAX_FAILED_CHECKS = 2
 
@@ -43,11 +45,29 @@ class Team(Agent):
         update = {"messages": self.reply(state, role, error), "errors": state["errors"] + 1}
         return Command(goto=role, update=update)
 
-    # --- chart reader ---
+    # --- routing ---
 
     def start(self, state):
-        """The supervisor always sends the reader first, so this needs no model call."""
-        return {"messages": {"reader": [self.brief(state)]}}
+        return {"messages": {"route": [user(task_message(self.task))]}}
+
+    def route(self, state):
+        return self.model_step(state, "route", ROUTER, [ROUTE], then="routed")
+
+    def routed(self, state):
+        """Chart tasks go to the reader. Direct instructions go to the supervisor with the decision made."""
+        args, _, error = self.run_tool(state, "route", [ROUTE])
+        if error:
+            return self.retry(state, "route", error)
+        self.trace.add("route", **args.model_dump())
+        if args.path == "chart":
+            messages = {**state["messages"], "reader": [self.brief(state)]}
+            return Command(goto="reader", update={"messages": messages, "errors": 0})
+
+        notepad = {**state["notepad"], "decision": {"order_needed": True, "reason": args.reason}}
+        messages = {**state["messages"], "supervisor": [self.brief({**state, "notepad": notepad}, DIRECT)]}
+        return Command(goto="supervisor", update={"messages": messages, "notepad": notepad, "errors": 0})
+
+    # --- chart reader ---
 
     def reader(self, state):
         return self.model_step(state, "reader", READER, self.read_tools, then="read")
@@ -143,10 +163,10 @@ class Team(Agent):
 
     def graph(self):
         graph = StateGraph(State)
-        nodes = (self.start, self.reader, self.read, self.decide, self.decided,
+        nodes = (self.start, self.route, self.routed, self.reader, self.read, self.decide, self.decided,
                  self.supervisor, self.act, self.writer, self.write)  # fmt: skip
         for node in nodes:
             graph.add_node(node.__name__, node)
         graph.add_edge(START, "start")
-        graph.add_edge("start", "reader")  # every other step picks its next node with Command(goto)
+        graph.add_edge("start", "route")  # every other step picks its next node with Command(goto)
         return graph

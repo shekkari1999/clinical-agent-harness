@@ -7,6 +7,13 @@ from pydantic import BaseModel, Field
 from eval.vendor import Tool
 
 
+class Route(BaseModel):
+    path: Literal["chart", "record", "order"] = Field(
+        description="chart: look something up first. record: enter a given measurement. order: place a given order"
+    )
+    reason: str = Field(description="What in the task leads to this")
+
+
 class Finding(BaseModel):
     name: str = Field(description="What was measured, done, diagnosed or ordered, with its code")
     value: str = Field(description="The value with its unit, or the status")
@@ -40,7 +47,9 @@ class OrderRequest(BaseModel):
     due: Optional[str] = Field(description="When it should be done, if not right away")
     dose: Optional[str] = Field(description="Medication: dose and rate or frequency, with units")
     route: Optional[str] = Field(description="Medication: route")
-    value: Optional[str] = Field(description="Vital: the measured value")
+    value: Optional[str] = Field(
+        description="Vital: the measured value exactly as the task writes it, with its unit, as one entry"
+    )
     note: Optional[str] = Field(description="Free text for the order, word for word from the task")
 
 
@@ -59,6 +68,7 @@ def handoff(name, description, schema):
     return Tool(name=name, description=description, input_schema=schema, process=lambda args: args)
 
 
+ROUTE = handoff("route", "Choose where the task starts", Route)
 WRITE_NOTEPAD = handoff("write_notepad", "Give your findings to the team and end your turn", Notepad)
 DECIDE = handoff("decide", "Record whether the task calls for an order", Decision)
 READ_CHART = handoff("read_chart", "Send the chart reader to look up missing facts", ReadChart)

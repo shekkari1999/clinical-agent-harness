@@ -15,6 +15,16 @@ INTRO = between("You are an expert", "You have access")  # includes "plan" and "
 ANSWER_RULES = between("ALWAYS use the `finish`", "<guidelines>")
 GUIDELINES = between("<guidelines>", "<memory>")
 
+ROUTER = f"""{INTRO}
+
+You are the supervisor of a team. Call `route` to choose where this task starts.
+Choose `record` or `order` only if the task tells you to do it outright and gives everything needed.
+If anything depends on the chart ("check", "if", "last", "verify"), choose `chart`.
+If unsure, choose `chart`."""
+
+DIRECT = """This is a direct instruction, so the chart was not searched. It does not need proof from the chart.
+Request it now, then finish."""
+
 READER = f"""{INTRO}
 
 You are the chart reader on a team. You can search the chart but you cannot place orders.
@@ -36,8 +46,8 @@ Then act on it. `request_order` hands one order to the order writer; use it once
 If an order is refused, read the reason: re-check the chart, or finish without it.
 
 {ANSWER_RULES}
-If the task asks for several values, give one answer for each, in the order asked. Use -1 for each one
-that cannot be found.
+If the task says what to answer when a value is missing, answer exactly that. Otherwise, if it asks for
+several values, give one answer for each, in the order asked, with -1 for any not found.
 If the results a protocol needs are not on the chart, do not order anything the task did not ask for.
 
 {GUIDELINES}"""

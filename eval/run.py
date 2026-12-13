@@ -81,7 +81,8 @@ def run_task(agent, task_set, task, trace_path):
 def run_task_traced(agent, task_set, task, trace_path):
     """One LangSmith trace per task, for every agent. Without --langsmith this only calls run_task."""
     info = {"task_set": task_set, "run": str(trace_path.parent.parent.relative_to(ROOT / "runs"))}
-    with langsmith.trace(task["id"], inputs={"instruction": task["instruction"]}, metadata=info) as root:
+    name = f"{task_set}/{task['id']}"  # ids repeat across the two sets
+    with langsmith.trace(name, inputs={"instruction": task["instruction"]}, metadata=info) as root:
         record = run_task(agent, task_set, task, trace_path)
         root.end(outputs=record)
     return record

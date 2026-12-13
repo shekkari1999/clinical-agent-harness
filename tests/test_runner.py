@@ -1,5 +1,8 @@
 """Failure handling in the runner, tested on the reference agent."""
 
+import contextlib
+from types import SimpleNamespace
+
 import pytest
 
 from eval import agents, grading, recording, run
@@ -90,3 +93,18 @@ def test_no_run_can_include_test_tasks(monkeypatch, tmp_path, size, allowed):
         with pytest.raises(SystemExit):
             run.main()
     assert len(started) == ({"--dev": 395, "--sample=3": 30}[size] if allowed else 0)
+
+
+def test_trace_name_says_which_set_the_task_is_from(monkeypatch):
+    names = []
+
+    @contextlib.contextmanager
+    def fake_trace(name, **kwargs):
+        names.append(name)
+        yield SimpleNamespace(end=lambda outputs: None)
+
+    monkeypatch.setattr(run.langsmith, "trace", fake_trace)
+    monkeypatch.setattr(run, "run_task", lambda *args: {})
+    path = run.ROOT / "runs" / "x" / "original" / "run1" / "traces" / "task3_1.jsonl"
+    run.run_task_traced(None, "original", {"id": "task3_1", "instruction": ""}, path)
+    assert names == ["original/task3_1"]
