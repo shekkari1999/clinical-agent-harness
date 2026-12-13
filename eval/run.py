@@ -106,6 +106,7 @@ def main():
     size.add_argument("--smoke", action="store_true", help="only the 5 smoke tasks")
     size.add_argument("--sample", type=int, nargs="?", const=1, help="30 new tasks; --sample 2 picks 30 others")
     size.add_argument("--dev", action="store_true", help="the 395 dev tasks: all original, 95 new")
+    size.add_argument("--test", action="store_true", help="FINAL runs only: the 205 unseen test tasks")
     parser.add_argument("--only", metavar="SET/TYPE", help="with --dev: one task type, such as original/task8")
     size.add_argument("--full", action="store_true", help="confirm a paid run on all 600 tasks")
     parser.add_argument("--repeats", type=int, default=3)
@@ -124,8 +125,8 @@ def main():
         agent = functools.partial(agent, flags=Flags(**{f: False for f in off}))
     if args.approve:
         agent, args.workers = functools.partial(agent, approve=ask_in_terminal), 1  # one question at a time
-    if args.agent != "do_nothing" and not (args.smoke or args.sample or args.dev or args.full):
-        parser.error("this agent calls a paid model: pass --smoke, --sample, --dev or --full")
+    if args.agent != "do_nothing" and not (args.smoke or args.sample or args.dev or args.test or args.full):
+        parser.error("this agent calls a paid model: pass --smoke, --sample, --dev, --test or --full")
 
     if args.langsmith and not os.environ.get("LANGSMITH_API_KEY"):
         parser.error("--langsmith needs LANGSMITH_API_KEY in .env at the project root")
@@ -133,19 +134,22 @@ def main():
     os.environ["LANGSMITH_TRACING_V2"] = str(args.langsmith).lower()
     os.environ.setdefault("LANGSMITH_PROJECT", "clinical-agent-harness")
 
-    size_name = "smoke" if args.smoke else f"sample{args.sample}" if args.sample else "dev" if args.dev else "full"
+    size_name = "smoke" if args.smoke else f"sample{args.sample}" if args.sample else "full"
+    if args.dev or args.test:
+        size_name = "dev" if args.dev else "test"
     ids = SMOKE_IDS if args.smoke else sample_ids(args.sample) if args.sample else None
     runs = {task_set: load_tasks(task_set, ids) for task_set in (["new"] if ids else TASK_SETS)}
-    if args.dev:
-        dev = split_ids("dev")
-        runs = {name: [t for t in tasks if f"{name}/{t['id']}" in dev] for name, tasks in runs.items()}
+    if args.dev or args.test:
+        chosen = split_ids(size_name)
+        runs = {name: [t for t in tasks if f"{name}/{t['id']}" in chosen] for name, tasks in runs.items()}
+        runs = {name: tasks for name, tasks in runs.items() if tasks}
     if args.only:
         runs = {name: [t for t in tasks if f"{name}/{task_type(t)}" == args.only] for name, tasks in runs.items()}
         runs = {name: tasks for name, tasks in runs.items() if tasks}
         size_name += "-" + args.only.replace("/", "-")
         if not args.dev or not runs:
             parser.error("--only needs --dev and a task type that exists, such as original/task8")
-    if split_ids("test") & {f"{name}/{t['id']}" for name, tasks in runs.items() for t in tasks}:
+    if not args.test and split_ids("test") & {f"{name}/{t['id']}" for name, tasks in runs.items() for t in tasks}:
         parser.error("this includes TEST tasks, which are kept unseen until the final test: use --dev")
 
     out = ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}-{size_name}"

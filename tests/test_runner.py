@@ -79,9 +79,9 @@ def test_dev_and_test_splits():
     assert used < dev  # nothing we have already looked at is in the test set
 
 
-@pytest.mark.parametrize("size, count", [("--dev", 395), ("--full", 0), ("--sample=3", 30), ("--sample=4", 0),
+@pytest.mark.parametrize("size, count", [("--dev", 395), ("--test", 205), ("--full", 0), ("--sample=3", 30), ("--sample=4", 0),
                                          ("--dev --only=original/task8", 30), ("--full --only=original/task8", 0)])  # fmt: skip
-def test_no_run_can_include_test_tasks(monkeypatch, tmp_path, size, count):
+def test_only_the_test_flag_can_run_test_tasks(monkeypatch, tmp_path, size, count):
     started = []
     monkeypatch.setattr(run, "ROOT", tmp_path)
     monkeypatch.setenv("LANGSMITH_TRACING_V2", "false")  # main() sets it; this restores it afterwards
