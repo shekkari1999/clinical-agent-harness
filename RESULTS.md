@@ -261,3 +261,54 @@ charts drive the cost and hit the rate limit at 4 workers, so a full run will be
 **Not yet run with a model.** The two prompt lines are untested. All three fixes came from the 30-task sample,
 so judge them on other tasks. The plain loop keeps the reference prompt and gets none of them. Searching both
 places should turn task10_10 into a fail, because its grader is wrong.
+
+## Second 30-task sample, after the three fixes, 2026-12-13
+
+`--sample 2`: 30 new tasks, 3 of each type, none shared with the first sample or the smoke tasks. One run each,
+2 workers. All 60 task runs were graded and the code did not change between the agents.
+
+| | Full harness | Plain loop |
+|---|---|---|
+| Passed | **26/30** | **23/30** |
+| Action success | 18/21 | 14/21 |
+| Tasks given an order they did not need (of 12) | 1 (2 orders) | 0 |
+| Early stops / step limit | 0 / 0 | 2 / 0 |
+| Cost per task: mean / median / highest | $0.078 / $0.032 / $0.51 | $0.063 / $0.023 / $0.30 |
+| Steps per task | 7.2 | 3.1 |
+
+| Passed, of 3 | task1 | task2 | task3 | task4 | task5 | task6 | task7 | task8 | task9 | task10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Harness | 3 | 1 | 3 | 3 | 3 | 2 | 3 | 2 | 3 | 3 |
+| Loop | 3 | 0 | 1 | 3 | 3 | 3 | 3 | 3 | 3 | 1 |
+
+The harness won 5 tasks and lost 2, the same split as before. Over both samples it is 51/60 to 45/60, with 10
+won and 4 lost (sign test p = 0.18). That leans toward the harness but is **still not proof**, and the harness
+changed between the samples. Do not read 25 to 26 as the effect of the fixes: the tasks differ.
+
+### Did the fixes work?
+
+| Fix | Evidence |
+|---|---|
+| Status must match the request | **Yes.** In task2_4 the writer twice tried to place an active order for a "stop" request. Both were blocked, it corrected itself and passed, using all 20 steps |
+| One answer per value | **Looks like it.** All 3 task3 tasks had empty windows and it answered `[-1, -1]` each time. Both such tasks failed before |
+| Search every named place | **One real test.** In task10_30 the first search had a result and it still searched the second place |
+
+### Why the harness failed
+
+| Task | Cause |
+|---|---|
+| task2_27, task8_26 | **Medication search by category always returns nothing.** None of the 21,991 medication records has a category. The reader tried all four categories, got 0 each time, and reported no drugs. The patients have 291 and 114 medications. In task2_27 it then ordered heparin for a patient who already had several active heparin orders |
+| task2_10 | Missed that a heparin IV infusion is a second anticoagulant |
+| task6_4 | Ordered TSH and FT4 because the chart had none. Same cause as task6_19 in the first sample |
+
+The category search is the most serious: an empty result looks like an empty chart. Our harness makes it
+worse, since the supervisor sees only the notepad and cannot tell. It also happened in task8_10 of the first
+sample. Every category search in our traces came back empty, and the loop never made one.
+
+The loop failed on 2 early stops (task10_9, task10_22), all 3 task2 tasks (it never placed an order) and 2
+task3 answers (task3_20 in the wrong format, task3_5 from the wrong readings).
+
+### Full-run estimate, updated (600 tasks x 3)
+
+From all 60 sampled tasks per agent: harness $0.071 per task, loop $0.067. With the same method as above, that
+is **about $106 for the harness and $100 for the loop**. The two cost about the same.
