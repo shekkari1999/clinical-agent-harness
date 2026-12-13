@@ -79,20 +79,21 @@ def test_dev_and_test_splits():
     assert used < dev  # nothing we have already looked at is in the test set
 
 
-@pytest.mark.parametrize("size, allowed", [("--dev", True), ("--full", False), ("--sample=3", True), ("--sample=4", False)])
-def test_no_run_can_include_test_tasks(monkeypatch, tmp_path, size, allowed):
+@pytest.mark.parametrize("size, count", [("--dev", 395), ("--full", 0), ("--sample=3", 30), ("--sample=4", 0),
+                                         ("--dev --only=original/task8", 30), ("--full --only=original/task8", 0)])  # fmt: skip
+def test_no_run_can_include_test_tasks(monkeypatch, tmp_path, size, count):
     started = []
     monkeypatch.setattr(run, "ROOT", tmp_path)
     monkeypatch.setenv("LANGSMITH_TRACING_V2", "false")  # main() sets it; this restores it afterwards
     monkeypatch.setattr(run, "run_once", lambda agent, task_set, tasks, *rest: started.extend(tasks))
     monkeypatch.setattr(run, "summarize", lambda out: "")
-    monkeypatch.setattr("sys.argv", ["run", "harness", size, "--repeats=1"])
-    if allowed:
+    monkeypatch.setattr("sys.argv", ["run", "harness", *size.split(), "--repeats=1"])
+    if count:
         run.main()
     else:
         with pytest.raises(SystemExit):
             run.main()
-    assert len(started) == ({"--dev": 395, "--sample=3": 30}[size] if allowed else 0)
+    assert len(started) == count
 
 
 def test_trace_name_says_which_set_the_task_is_from(monkeypatch):

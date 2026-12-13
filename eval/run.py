@@ -106,6 +106,7 @@ def main():
     size.add_argument("--smoke", action="store_true", help="only the 5 smoke tasks")
     size.add_argument("--sample", type=int, nargs="?", const=1, help="30 new tasks; --sample 2 picks 30 others")
     size.add_argument("--dev", action="store_true", help="the 395 dev tasks: all original, 95 new")
+    parser.add_argument("--only", metavar="SET/TYPE", help="with --dev: one task type, such as original/task8")
     size.add_argument("--full", action="store_true", help="confirm a paid run on all 600 tasks")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--workers", type=int, default=4)
@@ -138,6 +139,12 @@ def main():
     if args.dev:
         dev = split_ids("dev")
         runs = {name: [t for t in tasks if f"{name}/{t['id']}" in dev] for name, tasks in runs.items()}
+    if args.only:
+        runs = {name: [t for t in tasks if f"{name}/{task_type(t)}" == args.only] for name, tasks in runs.items()}
+        runs = {name: tasks for name, tasks in runs.items() if tasks}
+        size_name += "-" + args.only.replace("/", "-")
+        if not args.dev or not runs:
+            parser.error("--only needs --dev and a task type that exists, such as original/task8")
     if split_ids("test") & {f"{name}/{t['id']}" for name, tasks in runs.items() for t in tasks}:
         parser.error("this includes TEST tasks, which are kept unseen until the final test: use --dev")
 
