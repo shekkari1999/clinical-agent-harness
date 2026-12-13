@@ -169,4 +169,14 @@ returns none and asks for a shorter range, because one patient has 39,467 vitals
 - **Reader prompt:** if a search by category finds nothing, search again with the code given in the task.
   This line came from a smoke task (task3_1), so judge it on other tasks.
 
-**Smoke run pending.** OpenAI rejected the API key (401), so no model has run with these changes yet.
+| Full harness, 5 tasks x 3 | Passed | task3_1 | task4_1 | Cost per task |
+|---|---|---|---|---|
+| Before these two changes | 12/15 | 1/3 | 2/3 | $0.035 |
+| With both | 15/15 | 3/3 | 3/3 | $0.035 |
+
+No wrong orders, crashes, early stops or API errors.
+
+- **The reader line changed behavior:** in all 3 task3_1 runs the reader went straight to the lab search by
+  code. The line was written from this task, so this is not evidence that it helps elsewhere.
+- **The code check did not cause the task4_1 gain.** All 9 orders had the right code, so it blocked nothing.
+  The `NUR1373` split simply did not happen this time. Only unit tests have made the check block.
