@@ -404,3 +404,51 @@ rejects it, and the reason goes back to the supervisor. It is off by default, so
 - **Tested with a scripted model only**, not in a paid run.
 - **Limit:** the program has to keep running while it waits. The paused state is saved to SQLite, but picking
   it up again after a restart is not built.
+
+## Plain loop plus recovery only, 90 tasks, 2026-12-13
+
+How much of the harness's lead is just the nudge to continue? Same 90 tasks (samples 1 to 3), one run each, all
+graded. It is the plain loop with one change: a reply without a tool call gets a nudge, and failed tool calls
+are retried.
+
+```bash
+uv run python -m eval.run harness --sample 1 --repeats 1 --workers 2 \
+  --no-check --no-supervisor --no-memory --no-all_vitals --no-all_medications
+```
+
+| | Full harness | Loop + recovery | Plain loop |
+|---|---|---|---|
+| Samples 1 / 2 / 3 | 25 / 26 / 26 | 23 / 26 / 23 | 22 / 23 / 21 |
+| **Passed** | **77/90** | **72/90** | **66/90** |
+| Action success | 48/59 | 42/59 | 36/59 |
+| Tasks given an order they did not need (of 40) | 2 | 1 | 0 |
+| Early stops / step limit | 0 / 2 | 0 / 0 | 11 / 0 |
+| Cost per task | $0.062 | $0.063 | $0.057 |
+| Steps per task | 6.8 | 3.3 | 3.0 |
+
+| Passed, of 9 | task1 | task2 | task3 | task4 | task5 | task6 | task7 | task8 | task9 | task10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Harness | 9 | 3 | 7 | 9 | 9 | 7 | 7 | 8 | 9 | 9 |
+| Loop + recovery | 9 | 1 | 8 | 8 | 9 | 9 | 7 | 9 | 9 | 3 |
+| Plain loop | 9 | 1 | 6 | 9 | 9 | 9 | 7 | 6 | 8 | 2 |
+
+| Comparison | Won / lost | Sign test |
+|---|---|---|
+| Harness vs loop + recovery | 10 / 5 | p = 0.30 |
+| Loop + recovery vs plain loop | 8 / 2 | p = 0.11 |
+| Harness vs plain loop | 15 / 4 | p = 0.02 |
+
+**Reading, by the rule set before the run** (75 or more: the nudge explains most of it; 70 to 74: both
+contribute and 90 tasks cannot split them; 69 or less: recovery adds little): 72 is the middle case. Recovery
+alone closes about half the gap. We cannot say the rest of the harness beats loop + recovery.
+
+- **The harness's remaining lead is all task10:** 9 to 3. On the other nine types it is 68 to 69. One of those
+  nine task10 passes is the known grader error (task10_10); corrected, the totals are 76 to 73.
+- **Why task10:** in 3 of its failures (task10_9, 16, 24) the single agent was nudged and then finished with
+  "proceeding to order a booster" without ordering it. The team decides first and then acts, which avoids this.
+- **A nudge prevents the stop, not always the failure:** 15 tasks were nudged and 6 of them passed.
+- **Bias:** the harness ran samples 1 and 2 before some of its fixes, so its 77 may be low. On sample 3, with
+  all of them, it is 26 to 23.
+
+**Not separated yet:** the order check and better searches from the team itself. `--no-supervisor` (one agent
+with recovery, the check and the better searches) would do that.
