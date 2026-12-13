@@ -1,9 +1,9 @@
 """Run one agent on the benchmark, 3 times per task set, each time on a fresh FHIR server.
 
-  uv run python -m eval.run do_nothing          # all 600 tasks
+  uv run python -m eval.run do_nothing --dev    # the 395 dev tasks
   uv run python -m eval.run reference --smoke   # the 5 smoke tasks
   uv run python -m eval.run harness --sample --repeats 1   # 30 unseen tasks, 3 of each type
-  uv run python -m eval.run reference --full    # all 600 tasks: costs real money
+  uv run python -m eval.run harness --dev --repeats 1      # costs real money
   uv run python -m eval.run harness --smoke --no-memory   # an ablation
 
 Agents: do_nothing; reference (theirs); loop (our plain tool-loop baseline); harness (ours).
@@ -24,7 +24,7 @@ from langsmith.run_trees import get_cached_client
 from tqdm import tqdm
 
 from eval.agents import AGENTS
-from eval.grading import SMOKE_IDS, TASK_SETS, grade, label, load_tasks, sample_ids, task_type
+from eval.grading import SMOKE_IDS, TASK_SETS, grade, label, load_tasks, sample_ids, split_ids, task_type
 from eval.report import summarize
 from eval.server import delete_order, fresh_server
 from eval.trace import Trace
@@ -104,6 +104,7 @@ def main():
     size = parser.add_mutually_exclusive_group()
     size.add_argument("--smoke", action="store_true", help="only the 5 smoke tasks")
     size.add_argument("--sample", type=int, nargs="?", const=1, help="30 new tasks; --sample 2 picks 30 others")
+    size.add_argument("--dev", action="store_true", help="the 395 dev tasks: all original, 95 new")
     size.add_argument("--full", action="store_true", help="confirm a paid run on all 600 tasks")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--workers", type=int, default=4)
@@ -121,8 +122,8 @@ def main():
         agent = functools.partial(agent, flags=Flags(**{f: False for f in off}))
     if args.approve:
         agent, args.workers = functools.partial(agent, approve=ask_in_terminal), 1  # one question at a time
-    if args.agent != "do_nothing" and not (args.smoke or args.sample or args.full):
-        parser.error("this agent calls a paid model: pass --smoke, --sample or --full")
+    if args.agent != "do_nothing" and not (args.smoke or args.sample or args.dev or args.full):
+        parser.error("this agent calls a paid model: pass --smoke, --sample, --dev or --full")
 
     if args.langsmith and not os.environ.get("LANGSMITH_API_KEY"):
         parser.error("--langsmith needs LANGSMITH_API_KEY in .env at the project root")
@@ -130,15 +131,21 @@ def main():
     os.environ["LANGSMITH_TRACING_V2"] = str(args.langsmith).lower()
     os.environ.setdefault("LANGSMITH_PROJECT", "clinical-agent-harness")
 
-    size_name = "smoke" if args.smoke else f"sample{args.sample}" if args.sample else "full"
+    size_name = "smoke" if args.smoke else f"sample{args.sample}" if args.sample else "dev" if args.dev else "full"
     ids = SMOKE_IDS if args.smoke else sample_ids(args.sample) if args.sample else None
+    runs = {task_set: load_tasks(task_set, ids) for task_set in (["new"] if ids else TASK_SETS)}
+    if args.dev:
+        dev = split_ids("dev")
+        runs = {name: [t for t in tasks if f"{name}/{t['id']}" in dev] for name, tasks in runs.items()}
+    if split_ids("test") & {f"{name}/{t['id']}" for name, tasks in runs.items() for t in tasks}:
+        parser.error("this includes TEST tasks, which are kept unseen until the final test: use --dev")
+
     out = ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}-{size_name}"
     out.mkdir(parents=True)
     config = {**vars(args), "model": MODEL, "prompt": Path(PROMPT).name}
     (out / "config.json").write_text(json.dumps(config, indent=2))
 
-    for task_set in ["new"] if ids else TASK_SETS:
-        tasks = load_tasks(task_set, ids)
+    for task_set, tasks in runs.items():
         for i in range(1, args.repeats + 1):
             run_once(agent, task_set, tasks, out / task_set / f"run{i}", args.workers)
 

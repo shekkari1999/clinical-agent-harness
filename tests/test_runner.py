@@ -2,7 +2,7 @@
 
 import pytest
 
-from eval import agents, grading, recording
+from eval import agents, grading, recording, run
 from eval.report import metrics
 from tests.conftest import BAD_KEY, FINISH, ORDER, RATE_LIMIT, call, say
 
@@ -67,3 +67,26 @@ def test_sample_is_fixed_and_leaves_out_smoke_tasks():
 def test_samples_never_overlap():
     first, second, third = (set(grading.sample_ids(n)) for n in (1, 2, 3))
     assert len(first | second | third) == 90
+
+
+def test_dev_and_test_splits():
+    dev, test = grading.split_ids("dev"), grading.split_ids("test")
+    assert (len(dev), len(test), len(dev & test)) == (395, 205, 0)
+    used = {f"new/{i}" for i in [*grading.SMOKE_IDS, *(i for n in (1, 2, 3) for i in grading.sample_ids(n))]}
+    assert used < dev  # nothing we have already looked at is in the test set
+
+
+@pytest.mark.parametrize("size, allowed", [("--dev", True), ("--full", False), ("--sample=3", True), ("--sample=4", False)])
+def test_no_run_can_include_test_tasks(monkeypatch, tmp_path, size, allowed):
+    started = []
+    monkeypatch.setattr(run, "ROOT", tmp_path)
+    monkeypatch.setenv("LANGSMITH_TRACING_V2", "false")  # main() sets it; this restores it afterwards
+    monkeypatch.setattr(run, "run_once", lambda agent, task_set, tasks, *rest: started.extend(tasks))
+    monkeypatch.setattr(run, "summarize", lambda out: "")
+    monkeypatch.setattr("sys.argv", ["run", "harness", size, "--repeats=1"])
+    if allowed:
+        run.main()
+    else:
+        with pytest.raises(SystemExit):
+            run.main()
+    assert len(started) == ({"--dev": 395, "--sample=3": 30}[size] if allowed else 0)

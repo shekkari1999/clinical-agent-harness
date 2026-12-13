@@ -3,6 +3,7 @@
 import json
 import random
 import time
+from pathlib import Path
 
 import requests
 
@@ -57,6 +58,11 @@ def sample_ids(number=1, per_type=3):
             by_type.setdefault(task_type(task), []).append(task["id"])
     rng = random.Random(number - 1)
     return [task_id for ids in by_type.values() for task_id in rng.sample(ids, per_type)]
+
+
+def split_ids(name):
+    """The dev or test split, as {"original/task1_1", "new/task1_1", ...}."""
+    return set((Path(__file__).parent / "splits" / f"{name}.txt").read_text().split())
 
 
 def task_type(task):
