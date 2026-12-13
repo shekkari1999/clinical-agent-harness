@@ -503,3 +503,53 @@ every task, plus a few full traces.
 **22 of the 67 failures share one cause:** the notepad does not separate what is on the chart from what the
 task says or still needs (21 in task3, and task9_3). With the 23 refusals in task8, two problems make up 45
 of the 67.
+
+# DEV round 2 (harness-dev-v2), 2026-12-13
+
+Same 395 tasks and settings as round 1, commit `f20b62a`: routing step, task10 answer line, whole-value check.
+LangSmith project `harness-dev-v2`. Run folder `runs/20261213-154119-harness-dev`.
+
+| | Original (300) | New (95) | All DEV | Round 1 |
+|---|---|---|---|---|
+| **Passed / graded** | 266/296 (89.9%) | 83/95 (87.4%) | **349/391 (89.3%)** | 324/391 (82.9%) |
+| Action success | 196/226 | 51/63 | 247/289 | 222/289 |
+| Tasks given an order when none was needed | 0 of 220 | 0 of 42 | 0 of 262 | 0 of 262 |
+| Cost | $16.15 | $4.85 | **$21.00** ($0.053 per task) | $19.51 |
+
+| Passed / graded | task1 | task2 | task3 | task4 | task5 | task6 | task7 | task8 | task9 | task10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Original | 30/30 | 28/30 | **29/30** | 30/30 | 29/30 | 29/30 | 30/30 | **4/26** | 30/30 | 27/30 |
+| New | 10/10 | **2/9** | 9/10 | 10/10 | 9/9 | 9/9 | 7/10 | 9/9 | 9/9 | 9/10 |
+
+- **Against round 1:** 36 won, 11 lost (sign test p = 0.0003). 23 of the wins are original task3. Without task3
+  it is 13 won, 11 lost, which is no clear change.
+- **Not graded (4):** original task8_5, 14, 18, 25. OpenAI rate limit on all 8 attempts.
+
+**Routes:** 60 tasks should go direct.
+
+| | Direct | Chart |
+|---|---|---|
+| Original task3 | 28 (28 passed) | 2 (1 passed) |
+| Original task8 | 4 (4 passed) | 26 (0 passed, 4 not graded) |
+| The other 335 | 0 | 335 |
+
+## Failures and their likely causes
+
+| Set | Task ids | Likely cause |
+|---|---|---|
+| original | task8, all 22 graded failures | The router chose the chart to confirm the injury. No proof there, so no order |
+| original | task3_15 | Routed to the chart, then "already recorded" as in round 1 |
+| original | task10_6, 10 | `[-1, -1]`: the reader's note says to report [-1] "for both value and date" |
+| original | task10_22 | No test ordered, because the task only says to order if the result is old |
+| original | task2_16, 20; task5_21; task6_13 | Failed in round 1 too. Not read again |
+| new | task2_14, 29 | Our order check. A stop is saved as a new record, so the old order still looks active and the replacement is blocked as a duplicate. Then out of steps |
+| new | task2_26 | Decided no order was needed, so it could not request the stops it described |
+| new | task2_4 | Stopped the older duplicate but did not order the heparin |
+| new | task2_8 | Out of steps, many orders to stop (also round 1) |
+| new | task2_30 | Ordered heparin but did not stop the enoxaparin |
+| new | task2_10 | Failed in round 1 too. Not read again |
+| new | task3_10 | Put a 16:11 reading outside the window 12:00 to 18:00 |
+| new | task7_6 | **Stopped amiodarone, which the task does not name**, and missed ondansetron. Round 1 found ondansetron |
+| new | task7_18, 25; task10_10 | Known grader or chart problems, see round 1 |
+
+The "no order needed" row cannot see task7_6: that task did need orders, but not that one.
