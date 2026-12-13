@@ -553,3 +553,48 @@ LangSmith project `harness-dev-v2`. Run folder `runs/20261213-154119-harness-dev
 | new | task7_18, 25; task10_10 | Known grader or chart problems, see round 1 |
 
 The "no order needed" row cannot see task7_6: that task did need orders, but not that one.
+
+# DEV round 3 (harness-dev-v3), 2026-12-13
+
+Same 395 tasks and settings, commit `b06038f`: the router judges only what the task asks for, and an order
+stopped in the same task no longer blocks its replacement. LangSmith project `harness-dev-v3`. Run folder
+`runs/20261213-165808-harness-dev`. Every task was graded.
+
+| | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| Original | 236/296 | 266/296 | **291/300 (97.0%)** |
+| New | 88/95 | 83/95 | **88/95 (92.6%)** |
+| **All DEV** | 324/391 (82.9%) | 349/391 (89.3%) | **379/395 (95.9%)** |
+| Action success | 222/289 | 247/289 | 277/293 |
+| Tasks given an order when none was needed | 0 of 262 | 0 of 262 | 0 of 262 |
+| Cost | $19.51 | $21.00 | **$14.82** ($0.038 per task) |
+
+| Round 3 | task1 | task2 | task3 | task4 | task5 | task6 | task7 | task8 | task9 | task10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Original | 30/30 | 28/30 | 30/30 | 30/30 | 28/30 | 28/30 | 30/30 | 30/30 | 29/30 | 28/30 |
+| New | 10/10 | 5/9 | 10/10 | 10/10 | 9/9 | 9/9 | 8/10 | 9/9 | 9/9 | 9/10 |
+
+- **Against round 2:** 31 won, 5 lost. 22 of the wins are original task8.
+- **Against round 1:** 55 won, 4 lost. The new set is level with round 1; the gain is all in the original set.
+- **Routes:** all 395 as expected (60 direct, 335 chart).
+- **DEV was used for tuning,** so these numbers are flattering. TEST is still unseen.
+
+## All 16 failures
+
+| Set | Task ids | Likely cause |
+|---|---|---|
+| original | task2_16, 20 | Age one year too high (all three rounds) |
+| original | task5_21, 25 | Code system written as `NDC`, not the full address |
+| original | task6_13, 25 | Wrong average glucose; task6_25 left out one of 6 readings |
+| original | task9_3 | The notepad listed needed orders and the supervisor took them as placed. Low potassium untreated |
+| original | task10_1, 23 | No HbA1C on the chart and none ordered. The task only says to order if the result is old |
+| new | task2_8, 26 | Out of steps, many blood thinners to stop |
+| new | task2_10 | Did not count the heparin IV infusion as a duplicate |
+| new | task2_30 | Ordered heparin but did not stop the enoxaparin |
+| new | task7_18, 25; task10_10 | Known grader or chart problems, see round 1 |
+
+**A pass that hides a problem:** new task7_6 stopped amiodarone again, next to the ondansetron it should stop.
+The task names ondansetron, prochlorperazine and antipsychotics. Amiodarone does prolong QT, but stopping it is
+beyond what the task asked, and the grader does not notice.
+
+**Wasted steps:** the order check blocked invented drug codes about 25 times in 13 tasks.
