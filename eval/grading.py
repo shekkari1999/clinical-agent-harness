@@ -1,6 +1,7 @@
 """Task sets and their graders."""
 
 import json
+import random
 import time
 
 import requests
@@ -42,6 +43,16 @@ SMOKE_IDS = ["task1_1", "task3_1", "task4_1", "task7_1", "task10_2"]  # from the
 def load_tasks(task_set, ids=None):
     tasks = json.loads(TASK_SETS[task_set]["file"].read_text())
     return [t for t in tasks if ids is None or t["id"] in ids]
+
+
+def sample_ids(per_type=3, seed=0):
+    """The same random new tasks every time, a few of each type, never a smoke task."""
+    by_type = {}
+    for task in load_tasks("new"):
+        if task["id"] not in SMOKE_IDS:
+            by_type.setdefault(task_type(task), []).append(task["id"])
+    rng = random.Random(seed)
+    return [task_id for ids in by_type.values() for task_id in rng.sample(ids, per_type)]
 
 
 def task_type(task):

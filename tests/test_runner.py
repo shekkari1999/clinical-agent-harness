@@ -55,3 +55,10 @@ def test_grader_retries_fhir_errors(monkeypatch):
     monkeypatch.setattr(grading.time, "sleep", lambda seconds: None)
     monkeypatch.setattr(grading, "send_get_request", lambda *a: responses.pop(0))
     assert grading.refsol.send_get_request("http://fake") == {"data": "{}"}
+
+
+def test_sample_is_fixed_and_leaves_out_smoke_tasks():
+    ids = grading.sample_ids()
+    assert ids == grading.sample_ids()
+    assert len(set(ids)) == 30
+    assert not set(ids) & set(grading.SMOKE_IDS)

@@ -2,6 +2,7 @@
 
   uv run python -m eval.run do_nothing          # all 600 tasks
   uv run python -m eval.run reference --smoke   # the 5 smoke tasks
+  uv run python -m eval.run harness --sample --repeats 1   # 30 unseen tasks, 3 of each type
   uv run python -m eval.run reference --full    # all 600 tasks: costs real money
   uv run python -m eval.run harness --smoke --no-memory   # an ablation
 
@@ -23,7 +24,7 @@ from langsmith.run_trees import get_cached_client
 from tqdm import tqdm
 
 from eval.agents import AGENTS
-from eval.grading import SMOKE_IDS, TASK_SETS, grade, label, load_tasks, task_type
+from eval.grading import SMOKE_IDS, TASK_SETS, grade, label, load_tasks, sample_ids, task_type
 from eval.report import summarize
 from eval.server import delete_order, fresh_server
 from eval.trace import Trace
@@ -101,6 +102,7 @@ def main():
     parser.add_argument("agent", choices=AGENTS)
     size = parser.add_mutually_exclusive_group()
     size.add_argument("--smoke", action="store_true", help="only the 5 smoke tasks")
+    size.add_argument("--sample", action="store_true", help="30 of the new tasks, 3 of each type")
     size.add_argument("--full", action="store_true", help="confirm a paid run on all 600 tasks")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--workers", type=int, default=4)
@@ -115,8 +117,8 @@ def main():
     agent, name = AGENTS[args.agent], "-".join([args.agent, *(f"no_{f}" for f in off)])
     if args.agent == "harness":
         agent = functools.partial(agent, flags=Flags(**{f: False for f in off}))
-    if args.agent != "do_nothing" and not (args.smoke or args.full):
-        parser.error("this agent calls a paid model: pass --smoke or --full")
+    if args.agent != "do_nothing" and not (args.smoke or args.sample or args.full):
+        parser.error("this agent calls a paid model: pass --smoke, --sample or --full")
 
     if args.langsmith and not os.environ.get("LANGSMITH_API_KEY"):
         parser.error("--langsmith needs LANGSMITH_API_KEY in .env at the project root")
@@ -124,14 +126,15 @@ def main():
     os.environ["LANGSMITH_TRACING_V2"] = str(args.langsmith).lower()
     os.environ.setdefault("LANGSMITH_PROJECT", "clinical-agent-harness")
 
-    size_name = "smoke" if args.smoke else "full"
+    size_name = "smoke" if args.smoke else "sample" if args.sample else "full"
+    ids = SMOKE_IDS if args.smoke else sample_ids() if args.sample else None
     out = ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}-{size_name}"
     out.mkdir(parents=True)
     config = {**vars(args), "model": MODEL, "prompt": Path(PROMPT).name}
     (out / "config.json").write_text(json.dumps(config, indent=2))
 
-    for task_set in ["new"] if args.smoke else TASK_SETS:
-        tasks = load_tasks(task_set, SMOKE_IDS if args.smoke else None)
+    for task_set in ["new"] if ids else TASK_SETS:
+        tasks = load_tasks(task_set, ids)
         for i in range(1, args.repeats + 1):
             run_once(agent, task_set, tasks, out / task_set / f"run{i}", args.workers)
 
