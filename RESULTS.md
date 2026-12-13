@@ -452,3 +452,54 @@ alone closes about half the gap. We cannot say the rest of the harness beats loo
 
 **Not separated yet:** the order check and better searches from the team itself. `--no-supervisor` (one agent
 with recovery, the check and the better searches) would do that.
+
+# DEV round 1 (harness-dev-v1), 2026-12-13
+
+Full harness, default flags, one run over the 395 DEV tasks (`eval/splits/dev.txt`), commit `576493c`, 2 workers.
+LangSmith project `harness-dev-v1`. The 205 TEST tasks have never been run with a model, and the runner
+refuses them.
+
+| | Original (300) | New (95) | All DEV |
+|---|---|---|---|
+| **Passed / graded** | 236/296 (79.7%) | 88/95 (92.6%) | **324/391 (82.9%)** |
+| Action success | 166/226 | 56/63 | 222/289 |
+| Tasks given an order they did not need | 0 of 220 | 0 of 42 | 0 of 262 |
+| Cost | $15.06 | $4.45 | **$19.51** ($0.049 per task) |
+
+| Passed / graded | task1 | task2 | task3 | task4 | task5 | task6 | task7 | task8 | task9 | task10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Original | 30/30 | 28/30 | **6/30** | 29/30 | 28/30 | 29/30 | 30/30 | **3/26** | 29/30 | 24/30 |
+| New | 10/10 | **5/9** | 10/10 | 10/10 | 9/9 | 9/9 | 8/10 | 9/9 | 9/9 | 9/10 |
+
+The harness was tuned on the 95 new tasks, so 92.6% is flattering. The original set was unseen until now.
+
+**Not graded (4):** original task8_6, 14, 25, 28. OpenAI rate limit on all 8 attempts.
+
+## Every failure and its likely cause
+
+Causes come from the traces. For original task3 and task8 they come from the supervisor's recorded reason on
+every task, plus a few full traces.
+
+| Set | Task ids | Likely cause |
+|---|---|---|
+| original | task3_2 to 8, 10, 12, 14, 15, 16, 18, 19, 21 to 25, 28, 29 (21) | Nothing saved. The reader copied the new blood pressure from the task into the notepad, and the supervisor took it as already on the chart |
+| original | task3_1 | Nothing saved. The reader wrote that it cannot enter measurements, and the supervisor gave up |
+| original | task3_17, 27 | Split "118/77" into two measurements. Saved "118", then the order check blocked "77" as a duplicate |
+| original | task8_1 to 5, 7, 8, 11, 12, 13, 15 to 22, 24, 26, 27, 29, 30 (23) | Refused a direct instruction. It looked for proof of the knee injury on the chart, found none and did not order |
+| original | task10_3, 10, 11, 16, 21, 26 | Right order, wrong answer format: `[-1, -1]` where the task says `[-1]`. Probably caused by our "one answer per value" line |
+| original | task2_16, 20 | Age one year too high. It divided days by 365, which fails just before a birthday |
+| original | task5_21, 25 | Right drug, code and dose, but the code system was written as `NDC`, not `http://hl7.org/fhir/sid/ndc` |
+| original | task4_13 | The reader found the right value (2.2, 22 hours old); the supervisor still answered -1 |
+| original | task6_13 | Averaged 6 of the 13 glucose readings in the 24 hours |
+| original | task9_3 | Nothing ordered. The reader listed the orders that were needed, and the supervisor took them as already placed |
+| new | task2_8 | Ran out of steps: 6 orders stopped, many more on the chart, and invented drug codes blocked along the way |
+| new | task2_27 | Ran out of steps after stopping 6 heparin orders, including the newest one |
+| new | task2_10 | Saw the heparin IV infusion but did not count it as a duplicate |
+| new | task2_30 | Accepted enoxaparin as the one correct order; the task names heparin |
+| new | task7_18 | Probably not its fault: no drug on the grader's list is on the chart |
+| new | task7_25 | Grader error: it uses a 2022 QTc, not the latest |
+| new | task10_10 | Grader error: it misses the 2022-12-30 vaccine |
+
+**22 of the 67 failures share one cause:** the notepad does not separate what is on the chart from what the
+task says or still needs (21 in task3, and task9_3). With the 23 refusals in task8, two problems make up 45
+of the 67.
