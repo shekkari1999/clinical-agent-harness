@@ -7,6 +7,7 @@ import time
 class Trace:
     def __init__(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = path
         self.file = path.open("w")
         self.start = time.time()
         self.orders = []  # writes the FHIR server accepted

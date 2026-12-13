@@ -1,3 +1,7 @@
+# Results
+
+Milestone 1 (eval runner and baselines) first, then milestone 2 (our harness).
+
 # Milestone 1: eval runner and baselines
 
 ## How it works
@@ -5,7 +9,8 @@
 | File | Job |
 |---|---|
 | `eval/run.py` | Command line, the run loop, and the scoring rules |
-| `eval/agents.py` | Do-nothing agent, and their agent with recording and API retries added |
+| `eval/agents.py` | The agents under test: do-nothing, theirs, and ours |
+| `eval/recording.py` | Traces every model step and tool call; logs and retries API errors |
 | `eval/grading.py` | The two task sets and their graders |
 | `eval/server.py` | A fresh FHIR container for every run |
 | `eval/trace.py`, `eval/report.py` | One JSONL trace per task; the metrics table |
@@ -66,6 +71,74 @@ large charts. No original task has been run with a model yet, so that column is 
 
 ## Known limits
 
-- Tasks within a run share one server, and patients recur across task types, so an order from one task
-  can be visible to a later one.
+- Tasks within a run share one server, and 10 patients have two tasks that order the same CT. Since
+  milestone 2 the runner deletes each task's orders once it is graded, so they cannot reach a later task.
 - Their task1 grader uses today's date, not a task date.
+
+# Milestone 2: LangGraph harness
+
+## How it works
+
+| File | Job |
+|---|---|
+| `harness/team.py` | Supervisor, chart reader and order writer |
+| `harness/loop.py` | One agent with all the tools. With every flag off, this is the plain baseline |
+| `harness/core.py` | Flags, graph state, one model step, one tool call with retries |
+| `harness/check.py` | The order check: plain rules, no model |
+| `harness/handoffs.py` | The fixed formats the team uses: notepad, decision, order request |
+| `harness/prompts.py`, `harness/run.py` | Prompts; running one task with SQLite checkpoints |
+
+```bash
+uv run python -m eval.run loop --smoke
+uv run python -m eval.run harness --smoke            # add --no-recovery, --no-check,
+                                                     # --no-supervisor or --no-memory
+```
+
+Each task leaves a `.jsonl` trace and a `.sqlite` file with the graph state after every step.
+
+## Design choices
+
+- **Same tools as the reference agent**, unchanged, split by role. The reader gets search tools and the
+  calculator, the writer gets the create tools, the supervisor gets `finish`. The team also needs four
+  hand-off calls (`write_notepad`, `decide`, `read_chart`, `request_order`); none of them touch FHIR.
+- **Their learned-lessons memory is left out.** In their paper, lessons from failed tasks are added to the
+  system prompt. That is a separate feature from our per-task notepad, and no run here uses it. Compare
+  our numbers with their no-memory result.
+- **Prompts** keep their plan-and-reflect guidance. The single agent uses their prompt unchanged.
+- **Step limit is 20 model calls per task** for the loop and the harness, all roles together. The
+  reference agent keeps its own limit of 8.
+- **The baseline has all four features off, including error recovery**, so it behaves like theirs.
+- **Memory needs the supervisor.** With one agent there is nobody to share a notepad with, so
+  `--no-supervisor` also turns memory off.
+- **The order check** takes the patient ID from the task text, never from the grader's `eval_MRN` field. It
+  matches duplicates on exact code or name: every medication on this server is marked active, so matching
+  similar names would block orders the grader requires.
+
+## Smoke results, 2026-12-12 (5 tasks x 3, gpt-4.1)
+
+**These only show that every setup runs.** Five tasks cannot rank the setups, and most differences below
+come from one or two task runs.
+
+| Setup | Passed | task3_1 | task10_2 | Cost per task | Steps | Seconds |
+|---|---|---|---|---|---|---|
+| Reference agent (milestone 1) | 11/15 | 2/3 | 0/3 | $0.025 | 3.3 | 7.5 |
+| Plain loop baseline | 11/15 | 2/3 | 0/3 | $0.021 | 3.3 | 8.0 |
+| **Full harness** | 13/15 | 1/3 | 3/3 | $0.036 | 6.3 | 12.6 |
+| No recovery | 12/15 | 1/3 | 2/3 | $0.033 | 5.9 | 12.3 |
+| No check | 14/15 | 2/3 | 3/3 | $0.034 | 6.3 | 13.3 |
+| No memory | 15/15 | 3/3 | 3/3 | $0.073 | 7.2 | 16.3 |
+| No supervisor (and no memory) | 13/15 | 2/3 | 2/3 | $0.037 | 4.0 | 9.0 |
+
+The other three tasks passed every time in every setup. There were no wrong orders, crashes or API errors.
+The only unfinished tasks were early stops on task10_2: 3 each for the reference agent and the loop, 1
+with no recovery.
+
+## What to look at next
+
+- **The notepad can hide a bad search (task3_1).** `fhir_vitals_search` returns only the first 20 results
+  and heart rate is not among them. The reader sometimes writes "no heart rate found", and the supervisor
+  has no way to tell. With raw data it sent the reader back and passed 3/3, at twice the cost. Not fixed:
+  tuning on a smoke task would bias the comparison.
+- **The order check never blocked anything here**: all the orders it saw were valid. Only the unit tests
+  have exercised it, so these runs say nothing about its value.
+- **task10_2 is the early stop from milestones 0 and 1.** The full harness passed it 3/3.

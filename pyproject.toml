@@ -4,6 +4,8 @@ version = "0.1.0"
 requires-python = ">=3.10,<3.11"
 # Pinned to the versions in vendor/medagentbenchv2/medagentbench_v2/uv.lock
 dependencies = [
+    "langgraph>=1.2.25",
+    "langgraph-checkpoint-sqlite>=3.1.3",
     "openai==1.76.0",
     "pydantic==2.11.3",
     "python-dotenv==1.1.0",

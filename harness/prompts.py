@@ -1,0 +1,52 @@
+"""Prompts. All are built from the reference agent's prompt, which keeps its guidance to plan
+before each call and reflect after it. Its empty <memory> block is never filled: learned lessons
+are a separate feature that we leave out."""
+
+from eval.vendor import PROMPT
+
+REFERENCE = PROMPT.read_text()
+
+
+def between(start, end):
+    return REFERENCE[REFERENCE.index(start) : REFERENCE.index(end)].strip()
+
+
+INTRO = between("You are an expert", "You have access")  # includes "plan" and "reflect"
+ANSWER_RULES = between("ALWAYS use the `finish`", "<guidelines>")
+GUIDELINES = between("<guidelines>", "<memory>")
+
+READER = f"""{INTRO}
+
+You are the chart reader on a team. You can search the chart but you cannot place orders.
+Find every fact the task depends on: the value, its date, and any existing orders that matter.
+If the task needs a calculation, do it with the calculator and report the result too.
+Do not decide what should be ordered. When you are done, call `write_notepad`: your team sees only
+what you write there. If you searched for something and found nothing, say so.
+
+{GUIDELINES}"""
+
+SUPERVISOR = f"""{INTRO}
+
+You are the supervisor of a team. The chart reader has searched the chart for you.
+First call `decide` to say whether the task calls for an order, given the facts.
+Then act on it. `request_order` hands one order to the order writer; use it once per order.
+`read_chart` sends the reader back for missing facts. `finish` gives the final answer.
+If an order is refused, read the reason: re-check the chart, or finish without it.
+
+{ANSWER_RULES}
+
+{GUIDELINES}"""
+
+WRITER = f"""{INTRO}
+
+You are the order writer on a team. You get one order request. Place exactly that order with the
+matching tool, copying codes, dates and notes unchanged. Do not place any other order.
+If your order is blocked, read the reason and correct the order.
+
+{GUIDELINES}"""
+
+
+def task_message(task):
+    """Same format as the reference agent's create_user_message."""
+    context = f"<context>\n{task['context']}\n</context>\n" if task["context"] else ""
+    return f"<instruction>\n{task['instruction']}\n</instruction>\n{context}"

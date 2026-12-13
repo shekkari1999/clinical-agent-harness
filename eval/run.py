@@ -3,22 +3,28 @@
   uv run python -m eval.run do_nothing          # all 600 tasks
   uv run python -m eval.run reference --smoke   # the 5 smoke tasks
   uv run python -m eval.run reference --full    # all 600 tasks: costs real money
+  uv run python -m eval.run harness --smoke --no-memory   # an ablation
+
+Agents: do_nothing; reference (theirs); loop (our plain tool-loop baseline); harness (ours).
 """
 
 import argparse
+import functools
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import requests
 from tqdm import tqdm
 
-from eval.agents import AGENTS, MODEL, PROMPT
+from eval.agents import AGENTS
 from eval.grading import SMOKE_IDS, TASK_SETS, grade, label, load_tasks, task_type
 from eval.report import summarize
-from eval.server import fresh_server
+from eval.server import delete_order, fresh_server
 from eval.trace import Trace
-from eval.vendor import ROOT
+from eval.vendor import MODEL, PROMPT, ROOT
+from harness.core import Flags
 
 
 def run_task(agent, task_set, task, trace_path):
@@ -55,6 +61,12 @@ def run_task(agent, task_set, task, trace_path):
         api_errors=trace.api_errors,
         fhir_errors=trace.fhir_errors,
     )
+    # Another task may be about the same patient, so this task's orders must not outlive it.
+    for order in trace.orders:
+        try:
+            delete_order(order)
+        except requests.RequestException as error:
+            trace.add("error", message=f"could not delete {order['id']}: {error!r}")
     trace.add("result", orders=trace.orders, **{k: v for k, v in record.items() if k != "orders"})
     trace.close()
     return record
@@ -79,12 +91,20 @@ def main():
     size.add_argument("--full", action="store_true", help="confirm a paid run on all 600 tasks")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--workers", type=int, default=4)
+    for flag in ("recovery", "check", "supervisor", "memory"):
+        parser.add_argument(f"--no-{flag}", action="store_true", help=f"harness without its {flag}")
     args = parser.parse_args()
+    off = [f for f in ("recovery", "check", "supervisor", "memory") if getattr(args, f"no_{f}")]
+    if off and args.agent != "harness":
+        parser.error("the --no-... flags only apply to the harness")
+    agent, name = AGENTS[args.agent], "-".join([args.agent, *(f"no_{f}" for f in off)])
+    if args.agent == "harness":
+        agent = functools.partial(agent, flags=Flags(**{f: False for f in off}))
     if args.agent != "do_nothing" and not (args.smoke or args.full):
         parser.error("this agent calls a paid model: pass --smoke or --full")
 
     size_name = "smoke" if args.smoke else "full"
-    out = ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{args.agent}-{size_name}"
+    out = ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}-{size_name}"
     out.mkdir(parents=True)
     config = {**vars(args), "model": MODEL, "prompt": Path(PROMPT).name}
     (out / "config.json").write_text(json.dumps(config, indent=2))
@@ -92,7 +112,7 @@ def main():
     for task_set in ["new"] if args.smoke else TASK_SETS:
         tasks = load_tasks(task_set, SMOKE_IDS if args.smoke else None)
         for i in range(1, args.repeats + 1):
-            run_once(AGENTS[args.agent], task_set, tasks, out / task_set / f"run{i}", args.workers)
+            run_once(agent, task_set, tasks, out / task_set / f"run{i}", args.workers)
 
     summary = summarize(out)
     (out / "summary.md").write_text(summary)

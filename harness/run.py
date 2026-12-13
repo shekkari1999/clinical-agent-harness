@@ -1,0 +1,47 @@
+"""Run one task through the harness, saving the graph state to SQLite after every step."""
+
+import json
+import re
+
+from langgraph.checkpoint.sqlite import SqliteSaver
+
+from eval.server import API_BASE
+from eval.vendor import ChatHistoryItem, TaskResult
+from harness.core import Flags, new_state
+from harness.loop import Loop
+from harness.team import Team
+
+
+def find_patient_id(task):
+    """The one patient the task text names, or None. Never use eval_MRN: that is the grader's."""
+    ids = set(re.findall(r"\bS\d{7}\b", f"{task['instruction']} {task['context']}"))
+    return ids.pop() if len(ids) == 1 else None
+
+
+def run_harness(task, trace, flags=Flags()):
+    patient_id = find_patient_id(task)
+    agent = (Team if flags.supervisor else Loop)(task, trace, flags, patient_id)
+    config = {"configurable": {"thread_id": task["id"]}, "recursion_limit": 200}
+    try:
+        with SqliteSaver.from_conn_string(str(trace.path.with_suffix(".sqlite"))) as saver:
+            app = agent.graph().compile(checkpointer=saver)
+            state = app.invoke(new_state(patient_id), config)
+        status, answer = state["status"], state["answer"]
+    except Exception as error:
+        trace.add("error", message=repr(error))
+        status, answer = "crash", []
+    return status, TaskResult(result=json.dumps(answer), history=transcript(trace.orders, answer))
+
+
+def transcript(orders, answer):
+    """The format their graders read orders from. They look one message past each accepted order,
+    so it has to end with the finish line, as theirs does."""
+    history = []
+    for order in orders:
+        order = {k: v for k, v in order.items() if k != "id"}
+        url = f"{API_BASE}{order['resourceType']}"
+        history.append(ChatHistoryItem(role="agent", content=f"POST {url}\n{json.dumps(order)}"))
+        history.append(ChatHistoryItem(role="agent", content="POST request accepted"))
+    history.append(ChatHistoryItem(role="agent", content=f"finish({answer})"))
+    return history
+

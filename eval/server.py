@@ -21,6 +21,11 @@ def count(resource):
     return requests.get(url, timeout=60).json()["total"]
 
 
+def delete_order(order):
+    url = f"{API_BASE}{order['resourceType']}/{order['id']}"
+    requests.delete(url, timeout=60).raise_for_status()
+
+
 @contextmanager
 def fresh_server():
     podman("rm", "-f", "-i", NAME)
