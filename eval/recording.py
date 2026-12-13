@@ -8,7 +8,7 @@ import requests
 from langsmith import traceable
 from langsmith.wrappers import wrap_openai
 
-MAX_ATTEMPTS = 5
+MAX_ATTEMPTS = 8  # about 3 minutes of waiting: rate limits are counted per minute
 # Tool name -> the FHIR resource it creates.
 WRITE_TOOLS = {
     "fhir_vitals_create": "Observation",
@@ -42,7 +42,7 @@ class RecordingClient:
                 if attempt == MAX_ATTEMPTS or not is_transient(error):
                     self.trace.infra_failure = "api_error"
                     raise
-                time.sleep(2**attempt)
+                time.sleep(min(2**attempt, 60))
             else:
                 self.record(response, time.time() - start)
                 return response
