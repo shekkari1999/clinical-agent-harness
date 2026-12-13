@@ -6,7 +6,8 @@
     |
   supervisor: act -------> finish, or back to the reader
     |        ^
-  writer -> write          order check, then place it; after 2 failed checks, back up with the reason
+  writer -> write          order check, approval if asked for, then place it; after 2 failed checks or a
+                           rejection, back up with the reason
 """
 
 import json
@@ -129,6 +130,10 @@ class Team(Agent):
                 return Command(goto="writer", update={"messages": reply, "failed_checks": failed})
             reply = self.reply(state, "supervisor", f"Order not placed. The check refused it: {reason}")
             return Command(goto="supervisor", update={"messages": reply, "failed_checks": failed})
+
+        if reason := self.rejected(state, "writer"):
+            text = f"Order not placed. A clinician rejected it: {reason}. Do not request the same order again."
+            return Command(goto="supervisor", update={"messages": self.reply(state, "supervisor", text)})
 
         _, result, error = self.run_tool(state, "writer", self.write_tools)
         if error:

@@ -20,6 +20,9 @@ class Loop(Agent):
         if name in WRITE_TOOLS and (reason := self.blocked(state, "agent")):
             reply = self.reply(state, "agent", f"Order blocked. {reason}")
             return Command(goto="agent", update={"messages": reply})
+        if name in WRITE_TOOLS and (reason := self.rejected(state, "agent")):
+            reply = self.reply(state, "agent", f"Order not placed. A clinician rejected it: {reason}")
+            return Command(goto="agent", update={"messages": reply})
 
         args, result, error = self.run_tool(state, "agent", self.fhir_tools)
         if error:

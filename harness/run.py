@@ -4,10 +4,11 @@ import json
 import re
 
 from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.types import Command
 
 from eval.server import API_BASE
 from eval.vendor import ChatHistoryItem, TaskResult
-from harness.core import Flags, new_state
+from harness.core import APPROVED, Flags, new_state
 from harness.loop import Loop
 from harness.team import Team
 
@@ -18,14 +19,25 @@ def find_patient_id(task):
     return ids.pop() if len(ids) == 1 else None
 
 
-def run_harness(task, trace, flags=Flags()):
+def ask_in_terminal(order):
+    print(f"\n{json.dumps(order, indent=2)}")
+    answer = input(f"Place this order? Type {APPROVED!r}, or why not: ").strip()
+    return APPROVED if answer.lower() == APPROVED else answer or "no reason given"
+
+
+def run_harness(task, trace, flags=Flags(), approve=None):
+    """approve: a function that is shown each order and returns APPROVED or a reason to reject it.
+    Without one, orders that pass the check are placed straight away, as in benchmark runs."""
     patient_id = find_patient_id(task)
     agent = (Team if flags.supervisor else Loop)(task, trace, flags, patient_id)
+    agent.needs_approval = approve is not None
     config = {"configurable": {"thread_id": task["id"]}, "recursion_limit": 200}
     try:
         with SqliteSaver.from_conn_string(str(trace.path.with_suffix(".sqlite"))) as saver:
             app = agent.graph().compile(checkpointer=saver)
             state = app.invoke(new_state(patient_id), config)
+            while paused := state.get("__interrupt__"):
+                state = app.invoke(Command(resume=approve(paused[0].value)), config)
         status, answer = state["status"], state["answer"]
     except Exception as error:
         trace.add("error", message=repr(error))

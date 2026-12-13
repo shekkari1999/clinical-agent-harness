@@ -6,7 +6,7 @@ from typing import TypedDict
 
 import requests
 from langgraph.graph import END
-from langgraph.types import Command
+from langgraph.types import Command, interrupt
 
 from eval.recording import RecordingClient, record_tool
 from eval.server import API_BASE
@@ -16,6 +16,7 @@ from harness.search import MedicationSearch, search_all_medications, search_all_
 
 MAX_STEPS = 20  # model calls per task, all roles together. A team task needs about 8.
 MAX_RETRIES = 3  # per tool call, when the tool fails
+APPROVED = "yes"  # any other answer rejects the order and is passed on as the reason
 NUDGE = "You replied without calling a tool. Continue the task by calling a tool."
 
 
@@ -61,6 +62,8 @@ def user(text):
 
 
 class Agent:
+    needs_approval = False  # run_harness turns it on when it is given someone to ask
+
     def __init__(self, task, trace, flags, patient_id):
         self.task, self.trace, self.flags, self.patient_id = task, trace, flags, patient_id
         # The reference agent's tools, recorded in the trace.
@@ -129,8 +132,18 @@ class Agent:
             self.trace.infra_failure = "fhir_error"
             raise
         self.trace.add("check", role=role, passed=reason is None, reason=reason)
-        # In real use, approve the order here with a LangGraph interrupt() before it is placed.
         return reason
+
+    def rejected(self, state, role):
+        """Pause until a person answers. Returns their reason to reject the order, or None if approved.
+
+        On resume LangGraph runs the whole node again, so the order check is repeated after the wait.
+        """
+        if not self.needs_approval:
+            return None
+        answer = interrupt(json.loads(state["calls"][role]["arguments"]))
+        self.trace.add("approval", role=role, answer=answer)
+        return None if answer == APPROVED else answer
 
     def reply(self, state, role, text):
         """The messages update that answers the role's pending call."""

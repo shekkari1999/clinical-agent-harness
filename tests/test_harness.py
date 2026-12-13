@@ -197,6 +197,40 @@ def test_memory_hides_raw_fhir_from_the_supervisor(run_script, memory):
     assert ("RAW-FHIR" in json.dumps(run_script.inputs[2]["input"])) == (not memory)
 
 
+# --- approval ---
+
+
+@pytest.mark.parametrize("supervisor", [True, False])
+def test_nothing_is_placed_before_a_person_approves(run_script, monkeypatch, supervisor):
+    posts, shown = [], []
+    reply = SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"resourceType": "ServiceRequest", "id": "9"})
+    monkeypatch.setattr("requests.post", lambda url, **kwargs: posts.append(url) or reply)
+
+    def approve(order):
+        shown.append((order["code"]["coding"][0]["code"], len(posts)))
+        return "yes"
+
+    script = [NOTES, decide(True), request(), ORDER, FINISH] if supervisor else [ORDER, FINISH]
+    agent = functools.partial(only(check=True, supervisor=supervisor), approve=approve)
+    record, _ = run_script(*script, agent=agent)
+    assert shown == [("AB-c", 0)]  # asked once, with nothing sent to the server yet
+    assert (record["status"], record["orders"], len(posts)) == ("finished", 1, 1)
+
+
+@pytest.mark.parametrize("supervisor", [True, False])
+def test_a_rejected_order_is_not_placed(run_script, supervisor):
+    script = [NOTES, decide(True), request(), ORDER, FINISH] if supervisor else [ORDER, FINISH]
+    agent = functools.partial(only(supervisor=supervisor), approve=lambda order: "patient is allergic")
+    record, _ = run_script(*script, agent=agent)
+    assert (record["status"], record["orders"]) == ("finished", 0)
+    assert "patient is allergic" in json.dumps(run_script.inputs[-1]["input"])  # the model is told why
+
+
+def test_a_blocked_order_never_reaches_the_person(run_script):
+    agent = functools.partial(only(check=True), approve=lambda order: pytest.fail("should not be asked"))
+    assert run_script(WRONG_PATIENT, FINISH, agent=agent)[0]["status"] == "finished"
+
+
 # --- state ---
 
 

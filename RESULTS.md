@@ -392,3 +392,15 @@ recovery switched on has not been run on these samples, and is the comparison to
 The task7 grader disagrees with the chart on 4 of its 30 tasks: task7_7, 12, 13 and 25. Scores here are as graded.
 
 **task2 is the weak spot:** 3/9 for the harness over the three samples, 1/9 for the loop.
+
+## Human approval pause, 2026-12-13
+
+`--approve` makes the harness stop before every order, show it, and wait. "yes" places it; anything else
+rejects it, and the reason goes back to the supervisor. It is off by default, so benchmark runs are unchanged.
+
+- Built on LangGraph's `interrupt()`. The order check runs first, so a person never sees an order it blocks,
+  and runs again after the answer, in case the chart changed during the wait.
+- It also covers the single-agent setup (`--no-supervisor`).
+- **Tested with a scripted model only**, not in a paid run.
+- **Limit:** the program has to keep running while it waits. The paused state is saved to SQLite, but picking
+  it up again after a restart is not built.

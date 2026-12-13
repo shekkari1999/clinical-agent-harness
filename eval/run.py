@@ -30,6 +30,7 @@ from eval.server import delete_order, fresh_server
 from eval.trace import Trace
 from eval.vendor import MODEL, PROMPT, ROOT
 from harness.core import Flags
+from harness.run import ask_in_terminal
 
 
 def run_task(agent, task_set, task, trace_path):
@@ -107,16 +108,19 @@ def main():
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--langsmith", action="store_true", help="send traces, chart data included, to LangSmith")
+    parser.add_argument("--approve", action="store_true", help="harness asks you before each order; 1 worker")
     flags = [field.name for field in dataclasses.fields(Flags)]
     for flag in flags:
         parser.add_argument(f"--no-{flag}", action="store_true", help=f"harness without its {flag}")
     args = parser.parse_args()
     off = [f for f in flags if getattr(args, f"no_{f}")]
-    if off and args.agent != "harness":
-        parser.error("the --no-... flags only apply to the harness")
+    if (off or args.approve) and args.agent != "harness":
+        parser.error("--approve and the --no-... flags only apply to the harness")
     agent, name = AGENTS[args.agent], "-".join([args.agent, *(f"no_{f}" for f in off)])
     if args.agent == "harness":
         agent = functools.partial(agent, flags=Flags(**{f: False for f in off}))
+    if args.approve:
+        agent, args.workers = functools.partial(agent, approve=ask_in_terminal), 1  # one question at a time
     if args.agent != "do_nothing" and not (args.smoke or args.sample or args.full):
         parser.error("this agent calls a paid model: pass --smoke, --sample or --full")
 
