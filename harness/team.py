@@ -1,6 +1,6 @@
 """Supervisor, chart reader and order writer.
 
-  supervisor: route        does the task need the chart? a direct instruction skips to act
+  router                   does the task need the chart? a direct instruction skips to act
     |
   reader <-> read          search until the notepad is written
     |
