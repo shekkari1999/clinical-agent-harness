@@ -146,7 +146,7 @@ with no recovery.
 
 ## Vitals search fix, 2026-12-12
 
-`harness/vitals.py` replaces their `fhir_vitals_search` in the harness only (`--no-all_vitals` turns it
+`harness/search.py` (first named `vitals.py`) replaces their `fhir_vitals_search` in the harness only (`--no-all_vitals` turns it
 off). It fetches every page, 200 at a time, and accepts a `start/end` date range. Above 500 results it
 returns none and asks for a shorter range, because one patient has 39,467 vitals.
 
@@ -312,3 +312,20 @@ task3 answers (task3_20 in the wrong format, task3_5 from the wrong readings).
 
 From all 60 sampled tasks per agent: harness $0.071 per task, loop $0.067. With the same method as above, that
 is **about $106 for the harness and $100 for the loop**. The two cost about the same.
+
+## Medication search fix, 2026-12-13
+
+In the harness, `fhir_medication_request_search` no longer takes a category and fetches every page
+(`harness/search.py`; `--no-all_medications` turns it off). The plain loop keeps their version.
+
+Checked on the real server without a model; **no task has been run with it yet**:
+
+- The patients in task2_27 and task8_26 now return all 291 and 114 medications.
+- Of the 120 new tasks that need a medication list (task2, 7, 8, 10), 35 were cut off at 200 before.
+- **Full lists are large.** By estimate, the average list for those tasks doubles from 27,000 to 52,000
+  tokens, about $0.05 more each time one is read. 4 tasks exceed 300,000 tokens. 1 (1,831 medications, about
+  478,000 tokens) is over the 450,000 per minute OpenAI limit by itself, so it would probably end ungraded.
+- **The date input has the same trap.** Three broad date searches all returned 0 of the 21,991 medications. No
+  trace so far shows the model using it, and it is unchanged.
+
+The category came from their tool's input description, which lists four supported values.

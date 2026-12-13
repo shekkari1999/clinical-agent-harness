@@ -10,7 +10,7 @@ import pytest
 from eval.agents import AGENTS
 from eval.vendor import TaskResult, new_refsol
 from harness.core import MAX_RETRIES, MAX_STEPS, Flags
-from harness import vitals
+from harness import search
 from harness.check import check_order
 from harness.run import find_patient_id, run_harness, transcript
 from tests.conftest import FINISH, ORDER, ORDER_ARGS, TASK, call, say
@@ -36,7 +36,7 @@ def request(**changes):
 
 
 def only(**flags):
-    off = dict(recovery=False, check=False, supervisor=False, memory=False, all_vitals=False)
+    off = dict(recovery=False, check=False, supervisor=False, memory=False, all_vitals=False, all_medications=False)
     return functools.partial(run_harness, flags=Flags(**{**off, **flags}))
 
 
@@ -218,11 +218,11 @@ def test_their_grader_can_read_our_orders():
     assert posts == [("http://localhost:8080/fhir/ServiceRequest", ORDER_ARGS)] * 2
 
 
-# --- vitals search ---
+# --- searches ---
 
 
-def search_vitals(monkeypatch, total):
-    """Search a fake server that holds `total` vitals and serves them in pages of 200."""
+def fake_server(monkeypatch, total):
+    """A server that holds `total` results and serves them in pages of 200."""
 
     def get(url, params=None):
         start = 0 if params else int(url)
@@ -231,21 +231,37 @@ def search_vitals(monkeypatch, total):
             bundle["link"] = [{"relation": "next", "url": str(start + 200)}]
         return SimpleNamespace(json=lambda: bundle, raise_for_status=lambda: None)
 
-    monkeypatch.setattr(vitals.requests, "get", get)
-    return vitals.search_all_vitals(SimpleNamespace(model_dump=lambda **kwargs: {}))
+    monkeypatch.setattr(search.requests, "get", get)
+
+
+NO_INPUTS = SimpleNamespace(model_dump=lambda **kwargs: {})
 
 
 def test_vitals_search_follows_every_page(monkeypatch):
-    assert search_vitals(monkeypatch, 450) == {"entry": list(range(450))}
+    fake_server(monkeypatch, 450)
+    assert search.search_all_vitals(NO_INPUTS) == {"entry": list(range(450))}
 
 
 def test_too_many_vitals_is_an_error_not_a_silent_cut(monkeypatch):
-    assert "start/end" in search_vitals(monkeypatch, 5000)
+    fake_server(monkeypatch, 5000)
+    assert "start/end" in search.search_all_vitals(NO_INPUTS)
+
+
+def test_medication_search_follows_every_page(monkeypatch):
+    fake_server(monkeypatch, 1291)  # more than the vitals limit, which must not apply here
+    assert search.search_all_medications(NO_INPUTS) == {"entry": list(range(1291))}
+
+
+@pytest.mark.parametrize("agent, has_category", [(run_harness, False), (LOOP, True)])
+def test_only_the_baseline_can_search_medications_by_category(run_script, agent, has_category):
+    run_script(FINISH, agent=agent)
+    tool = next(t for t in run_script.inputs[0]["tools"] if t["name"] == "fhir_medication_request_search")
+    assert ("category" in json.dumps(tool)) == has_category
 
 
 def test_vitals_search_takes_a_date_range(monkeypatch):
     sent = {}
     reply = SimpleNamespace(json=lambda: {"resourceType": "Bundle"})
-    monkeypatch.setattr(vitals.requests, "get", lambda url, params: sent.update(params) or reply)
-    vitals.search_all_vitals(SimpleNamespace(model_dump=lambda **kwargs: {"date": "2023-01-01/2023-01-02"}))
+    monkeypatch.setattr(search.requests, "get", lambda url, params: sent.update(params) or reply)
+    search.search_all_vitals(SimpleNamespace(model_dump=lambda **kwargs: {"date": "2023-01-01/2023-01-02"}))
     assert sent["date"] == ["ge2023-01-01", "le2023-01-02"]
