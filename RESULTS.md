@@ -343,3 +343,52 @@ The category came from their tool's input description, which lists four supporte
   medication list. Runs with `--no-all_medications` would show how much of any gain comes from that.
 - **Known limit:** the server caches searches for about a minute, so a second medication search right after
   an order does not show that order. The order check already avoids the cache.
+
+## Third 30-task sample, 2026-12-13
+
+`--sample 3`, commit `affe5a4`: 30 tasks not used before, one run each, 2 workers, all graded. First run with
+the medication search changes and the new supervisor line.
+
+| | Full harness | Plain loop |
+|---|---|---|
+| Passed | **26/30** | **21/30** |
+| Action success | 14/18 | 10/18 |
+| Tasks given an order they did not need (of 15) | 0 | 0 |
+| Early stops / step limit | 0 / 1 | 5 / 0 |
+| Cost per task: mean / median / highest | $0.044 / $0.028 / $0.25 | $0.036 / $0.021 / $0.19 |
+| Steps per task | 6.1 | 2.9 |
+
+| Passed, of 3 | task1 | task2 | task3 | task4 | task5 | task6 | task7 | task8 | task9 | task10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Harness | 3 | 0 | 3 | 3 | 3 | 3 | 2 | 3 | 3 | 3 |
+| Loop | 3 | 0 | 3 | 3 | 3 | 3 | 2 | 1 | 2 | 1 |
+
+### All three samples together (90 tasks)
+
+**Harness 77/90, loop 66/90.** The harness won 15 tasks the loop lost and lost 4 (sign test p = 0.02). With the
+task10_10 grader error corrected it is 14 to 5 (p = 0.06). Good evidence, not proof: the harness changed
+between samples, and we looked at the results three times.
+
+**Most of the lead may be one feature.** In 10 of the 15 wins, including all 5 in this sample, the loop simply
+stopped early by replying without a tool call. Error recovery alone might fix those. The plain loop with only
+recovery switched on has not been run on these samples, and is the comparison to make next.
+
+### Did the changes work?
+
+- **Medication search: yes.** It returned full lists of up to 1,618 medications with no rate-limit errors.
+  The loop still has the category trap and fell into it in task2_8: 0 results, then heparin ordered for a
+  patient with 23 anticoagulant orders on the chart.
+- **Supervisor line: not tested.** No task in this sample had both TSH and FT4 missing.
+
+### Why the harness failed
+
+| Task | Cause |
+|---|---|
+| task2_8 | **Ran out of steps.** The chart has 23 anticoagulant orders. It stopped 5 of them in 20 steps. Every order was blocked once first, because the writer invents a drug code each time: 3 model calls per order instead of 2 |
+| task2_26 | Found the duplicates but decided "no new order is needed", which took away the tool for stopping them. `decide` does not say that stopping a drug counts as an order |
+| task2_30 | Took enoxaparin as the one correct order, though the task names heparin |
+| task7_25 | **Grader error.** The latest QTc by date is 239 ms, so nothing is due. The grader takes the reading uploaded last, 533 ms from 2022 |
+
+The task7 grader disagrees with the chart on 4 of its 30 tasks: task7_7, 12, 13 and 25. Scores here are as graded.
+
+**task2 is the weak spot:** 3/9 for the harness over the three samples, 1/9 for the loop.
