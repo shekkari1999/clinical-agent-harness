@@ -1,11 +1,13 @@
 """Kill a run with SIGKILL at every moment, resume it, and look at what reached the server."""
 
 import json
+import multiprocessing
 import os
 import signal
 from types import SimpleNamespace
 
 import pytest
+import requests
 
 from eval import recording
 from eval.trace import Trace
@@ -14,6 +16,10 @@ from tests.conftest import FINISH, ORDER, TASK
 from tests.test_harness import NOTES, ROUTE_CHART, decide, request
 
 MOMENTS = 20  # every model call, order sent and trace line in the run below
+
+# Each run gets its own process. Not "fork": copying a process that has threads crashes on macOS.
+PROCESSES = multiprocessing.get_context("forkserver")
+PROCESSES.set_forkserver_preload(["tests.test_resume"])
 
 
 def fake_model(**kwargs):
@@ -30,76 +36,67 @@ def fake_model(**kwargs):
     return ORDER
 
 
-@pytest.fixture
-def run_until(monkeypatch, tmp_path):
-    """Run the task in a child process that kills itself at moment n. Returns its exit signal, 0 if it finished."""
-    server = tmp_path / "server.jsonl"  # outlives the killed process, as the real server does
-    server.touch()
+def placed(folder):
+    """What is on the fake server: a file, so it outlives the killed process as the real server does."""
+    path = folder / "server.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
-    def child(n, resume):
-        def moment():
-            nonlocal n
-            n -= 1
-            if n == 0:
-                os.kill(os.getpid(), signal.SIGKILL)
 
-        def create(**kwargs):
-            moment()
-            return fake_model(**kwargs)
+def child(folder, moments_left, resume):
+    """Runs in its own process, so it can replace things for good."""
 
-        def post(url, json=None, **kwargs):
-            with server.open("a") as file:
-                file.write(dumps({**json, "id": "9"}) + "\n")
-            moment()
-            return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {**json, "id": "9"})
+    def moment():
+        nonlocal moments_left
+        moments_left -= 1
+        if moments_left == 0:
+            os.kill(os.getpid(), signal.SIGKILL)
 
-        def get(url, **kwargs):
-            bundle = {"entry": [{"resource": order} for order in placed()]}
-            return SimpleNamespace(raise_for_status=lambda: None, json=lambda: bundle)
+    def create(**kwargs):
+        moment()
+        return fake_model(**kwargs)
 
-        add = Trace.add
-        monkeypatch.setattr(Trace, "add", lambda *args, **kwargs: (add(*args, **kwargs), moment()))
-        client = SimpleNamespace(responses=SimpleNamespace(create=create))
-        monkeypatch.setattr(recording, "openai_client", lambda: client)
-        monkeypatch.setattr("requests.post", post)
-        monkeypatch.setattr("requests.get", get)
-        status, _ = run_harness(TASK, Trace(tmp_path / "trace.jsonl", resume=resume))
-        return 0 if status == "finished" else 1
+    def answer(body):
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: body)
 
-    dumps = json.dumps
+    def post(url, **kwargs):
+        order = {**kwargs["json"], "id": "9"}
+        with (folder / "server.jsonl").open("a") as file:
+            file.write(json.dumps(order) + "\n")
+        moment()
+        return answer(order)
 
-    def placed():
-        return [json.loads(line) for line in server.read_text().splitlines()]
+    add = Trace.add
+    Trace.add = lambda *args, **kwargs: (add(*args, **kwargs), moment())
+    recording.openai_client = lambda: SimpleNamespace(responses=SimpleNamespace(create=create))
+    requests.post = post
+    requests.get = lambda url, **kwargs: answer({"entry": [{"resource": order} for order in placed(folder)]})
+    status, _ = run_harness(TASK, Trace(folder / "trace.jsonl", resume=resume))
+    assert status == "finished"
 
-    def go(n=0, resume=False):
-        pid = os.fork()
-        if pid == 0:
-            code = 2
-            try:
-                code = child(n, resume)
-            finally:
-                os._exit(code)
-        return os.waitpid(pid, 0)[1]
 
-    go.placed = placed
-    return go
+def run_until(folder, moment=0, resume=False):
+    """Run the task, killed at this moment (0: never). Returns the exit code: 0 finished, -9 killed."""
+    process = PROCESSES.Process(target=child, args=(folder, moment, resume))
+    process.start()
+    process.join()
+    return process.exitcode
 
 
 @pytest.mark.parametrize("moment", range(1, MOMENTS + 1))
-def test_a_killed_run_resumes_and_places_the_order_once(run_until, moment):
-    assert run_until(moment) == signal.SIGKILL
-    assert run_until(resume=True) == 0
-    assert len(run_until.placed()) == 1
+def test_a_killed_run_resumes_and_places_the_order_once(tmp_path, moment):
+    assert run_until(tmp_path, moment) == -signal.SIGKILL
+    assert run_until(tmp_path, resume=True) == 0
+    assert len(placed(tmp_path)) == 1
 
 
-def test_every_moment_of_the_run_is_covered(run_until):
-    assert run_until(MOMENTS + 1) == 0
+def test_every_moment_of_the_run_is_covered(tmp_path):
+    assert run_until(tmp_path, MOMENTS + 1) == 0
 
 
-def test_resume_does_not_repeat_finished_steps(run_until, tmp_path):
-    run_until(10)
+def test_resume_does_not_repeat_finished_steps(tmp_path):
+    run_until(tmp_path, 10)
     before = (tmp_path / "trace.jsonl").read_text()
-    run_until(resume=True)
+    run_until(tmp_path, resume=True)
     events = [json.loads(line) for line in (tmp_path / "trace.jsonl").read_text().splitlines()]
     assert (tmp_path / "trace.jsonl").read_text().startswith(before)
     assert sum(e["event"] == "route" for e in events) == 1
