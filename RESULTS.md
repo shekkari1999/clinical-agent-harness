@@ -598,3 +598,29 @@ The task names ondansetron, prochlorperazine and antipsychotics. Amiodarone does
 beyond what the task asked, and the grader does not notice.
 
 **Wasted steps:** the order check blocked invented drug codes about 25 times in 13 tasks.
+
+# DEV round 4 (harness-dev-v4), 2026-12-13
+
+Same 395 tasks and settings, commit `be76568`: the notepad's `not_done_yet` list, no made-up drug codes, full NDC
+address. LangSmith project `harness-dev-v4`. Run folder `runs/20261213-174608-harness-dev`. All tasks graded. The
+laptop slept for about 45 minutes early in the run; it resumed without losing tasks.
+
+| | Round 3 | Round 4 |
+|---|---|---|
+| Original | 291/300 | 293/300 |
+| New | 88/95 | 86/95 |
+| **All DEV** | 379/395 | **379/395 (95.9%)** |
+| Tasks given an order when none was needed | 0 of 262 | **1 of 262** |
+| Cost | $14.82 | $15.99 |
+
+**It did not hold, so TEST was not run.** The condition set before the run was no unneeded orders. Routes were all
+as expected, and the pass rate was above the limit of 371.
+
+- **The unneeded order (new task6_29):** no TSH or FT4 on the chart. The reader wrote "Consider ordering TSH and FT4
+  labs" in `not_done_yet`, and the supervisor ordered both. In round 3 the same task correctly ended with no order.
+- **Won 5:** original task9_3 (the target of the notepad fix), task10_1, task10_23, task6_13, task6_25. The task10
+  wins come from the same list: the order was suggested, so it was placed.
+- **Lost 5:** new task6_29; new task4_18 (split NUR1373 into system and code, then out of steps); original task4_1
+  (reading just over 24 hours old), task4_5 (right value found, answered -1), task6_4 (wrong average).
+- **Codes:** blocks for codes not in the task fell from 25 to 9. 7 new blocks came from orders left with no code or name.
+- **Original task5_21, 25:** the NDC address is now right, but the grader wants the rate unit `h`, not `hour`.
