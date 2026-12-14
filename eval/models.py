@@ -3,6 +3,7 @@
 MODELS = {
     "gpt-4.1": {"input": 2.00, "cached": 0.50, "written": 0, "output": 8.00},
     "gpt-6.2-sol": {"input": 2.00, "cached": 0.10, "written": 2.50, "output": 10.00},
+    "gpt-6.1-terra": {"input": 1.00, "cached": 0.05, "written": 1.25, "output": 5.00},
     "gpt-6-luna": {"input": 0.10, "cached": 0.01, "written": 0.125, "output": 0.50},
 }
 
