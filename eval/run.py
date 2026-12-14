@@ -115,6 +115,7 @@ def main():
     parser.add_argument("--langsmith", action="store_true", help="send traces, chart data included, to LangSmith")
     parser.add_argument("--approve", action="store_true", help="harness asks you before each order; 1 worker")
     parser.add_argument("--model", choices=MODELS, default=MODEL, help="for harness and loop")
+    parser.add_argument("--thinking", action="store_true", help="let a newer model think before it answers")
     flags = [field.name for field in dataclasses.fields(Flags)]
     for flag in flags:
         parser.add_argument(f"--no-{flag}", action="store_true", help=f"harness without its {flag}")
@@ -126,7 +127,11 @@ def main():
         parser.error("--model only applies to harness and loop")
     agent, name = AGENTS[args.agent], "-".join([args.agent, *(f"no_{f}" for f in off)])
     if args.model != MODEL:
-        agent, name = functools.partial(agent, model=args.model), f"{name}-{args.model}"
+        agent, name = functools.partial(agent, model=args.model, thinking=args.thinking), f"{name}-{args.model}"
+    elif args.thinking:
+        parser.error(f"{MODEL} cannot think; choose another --model")
+    if args.thinking:
+        name += "-thinking"
     if args.agent == "harness":
         agent = functools.partial(agent, flags=Flags(**{f: False for f in off}))
     if args.approve:

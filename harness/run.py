@@ -25,7 +25,7 @@ def ask_in_terminal(order):
     return APPROVED if answer.lower() == APPROVED else answer or "no reason given"
 
 
-def run_harness(task, trace, flags=Flags(), approve=None, model=MODEL):
+def run_harness(task, trace, flags=Flags(), approve=None, model=MODEL, thinking=False):
     """approve: a function that is shown each order and returns APPROVED or a reason to reject it.
     Without one, orders that pass the check are placed straight away, as in benchmark runs.
 
@@ -33,7 +33,7 @@ def run_harness(task, trace, flags=Flags(), approve=None, model=MODEL):
     placed just before the kill is not placed again: the order check finds it on the record."""
     patient_id = find_patient_id(task)
     agent = (Team if flags.supervisor else Loop)(task, trace, flags, patient_id)
-    agent.needs_approval, agent.model = approve is not None, model
+    agent.needs_approval, agent.model, agent.thinking = approve is not None, model, thinking
     config = {"configurable": {"thread_id": task["id"]}, "recursion_limit": 200}
     try:
         with SqliteSaver.from_conn_string(str(trace.path.with_suffix(".sqlite"))) as saver:

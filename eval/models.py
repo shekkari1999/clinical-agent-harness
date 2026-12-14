@@ -8,9 +8,12 @@ MODELS = {
 }
 
 
-def settings(model):
-    """gpt-4.1 runs at temperature 0. The newer models reject the setting, so they keep their defaults."""
-    return {"temperature": 0} if model == "gpt-4.1" else {}
+def settings(model, thinking=False):
+    """Every model runs at temperature 0 without thinking, so that only the model differs. The newer models
+    reject a temperature while thinking, and gpt-6.2-sol cannot turn thinking off."""
+    if thinking:
+        return {}  # the model's default level
+    return {"temperature": 0} if model == "gpt-4.1" else {"temperature": 0, "reasoning": {"effort": "none"}}
 
 
 def cost(tokens, model):

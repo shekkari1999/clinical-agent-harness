@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from eval import agents, grading, recording, run
+from eval.models import settings
 from eval.report import metrics
 from tests.conftest import BAD_KEY, FINISH, ORDER, RATE_LIMIT, call, say
 
@@ -98,3 +99,9 @@ def test_trace_name_says_which_set_the_task_is_from(monkeypatch):
     path = run.ROOT / "runs" / "x" / "original" / "run1" / "traces" / "task3_1.jsonl"
     run.run_task_traced(None, "original", {"id": "task3_1", "instruction": ""}, path)
     assert names == ["original/task3_1"]
+
+
+def test_only_the_model_changes_unless_thinking_is_on():
+    assert settings("gpt-4.1") == {"temperature": 0}
+    assert settings("gpt-6-luna") == {"temperature": 0, "reasoning": {"effort": "none"}}
+    assert settings("gpt-6-luna", thinking=True) == {}

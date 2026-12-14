@@ -58,7 +58,7 @@ def user(text):
 
 
 class Agent:
-    model = MODEL
+    model, thinking = MODEL, False
     needs_approval = False  # run_harness turns it on when it is given someone to ask
 
     def __init__(self, task, trace, flags, patient_id):
@@ -84,7 +84,7 @@ class Agent:
             input=[{"role": "system", "content": prompt}, *history],
             tools=[tool.json_schema() for tool in tools],
             parallel_tool_calls=False,
-            **settings(self.model),
+            **settings(self.model, self.thinking),
         )
         output = [item.to_dict() for item in response.output]
         call = next((item for item in output if item["type"] == "function_call"), None)
