@@ -8,6 +8,7 @@ import requests
 from langgraph.graph import END
 from langgraph.types import Command, interrupt
 
+from eval.models import settings
 from eval.recording import RecordingClient, record_tool
 from eval.server import API_BASE
 from eval.vendor import MODEL, medagent
@@ -57,6 +58,7 @@ def user(text):
 
 
 class Agent:
+    model = MODEL
     needs_approval = False  # run_harness turns it on when it is given someone to ask
 
     def __init__(self, task, trace, flags, patient_id):
@@ -78,11 +80,11 @@ class Agent:
 
         history = state["messages"][role]
         response = RecordingClient(self.trace, role).create(
-            model=MODEL,
+            model=self.model,
             input=[{"role": "system", "content": prompt}, *history],
             tools=[tool.json_schema() for tool in tools],
             parallel_tool_calls=False,
-            temperature=0,
+            **settings(self.model),
         )
         output = [item.to_dict() for item in response.output]
         call = next((item for item in output if item["type"] == "function_call"), None)

@@ -1,16 +1,12 @@
 """Turn the results.jsonl files of one eval into a Markdown summary."""
 
 import json
+import math
+
+from eval.models import cost
 
 HEALTH = ["crash", "early_stop", "step_limit", "api_error", "fhir_error", "grader_error", "runner_error"]
 UNGRADED = {"api_error", "fhir_error", "grader_error", "runner_error"}
-PRICES = {"input": 2.00, "cached": 0.50, "output": 8.00}  # gpt-4.1, $ per 1M tokens
-
-
-def cost(tokens):
-    uncached = tokens["input"] - tokens["cached"]
-    dollars = uncached * PRICES["input"] + tokens["cached"] * PRICES["cached"]
-    return (dollars + tokens["output"] * PRICES["output"]) / 1e6
 
 
 def pass_rate(records):
@@ -23,7 +19,7 @@ def mean(values):
     return sum(values) / len(values) if values else None
 
 
-def metrics(records, task_set):
+def metrics(records, task_set, model):
     """All metrics for one run, as {name: (value, format)}."""
     rows = {}
     if task_set == "new":
@@ -48,11 +44,13 @@ def metrics(records, task_set):
     unfinished = sum(bool(r["grader_pass"]) and not r["passed"] for r in records)
     rows["Grader passed an unfinished task (we count a fail)"] = unfinished, "{:.1f}"
 
-    rows["Cost per task"] = mean(cost(r["tokens"]) for r in records), "${:.4f}"
+    rows["Cost per task"] = mean(cost(r["tokens"], model) for r in records), "${:.4f}"
     for name in ("input", "cached", "output"):
         rows[f"Tokens per task: {name}"] = mean(r["tokens"][name] for r in records), "{:,.0f}"
     rows["Steps per task"] = mean(r["steps"] for r in records), "{:.1f}"
-    rows["Seconds per task"] = mean(r["seconds"] for r in records if "seconds" in r), "{:.1f}"
+    seconds = sorted(r["seconds"] for r in records if "seconds" in r)
+    rows["Seconds per task"] = mean(seconds), "{:.1f}"
+    rows["Seconds per task, 95th percentile"] = seconds[math.ceil(0.95 * len(seconds)) - 1] if seconds else None, "{:.1f}"
     return rows
 
 
@@ -64,12 +62,12 @@ def spread(values, fmt):
 
 
 def summarize(out):
-    lines = [f"# {out.name}"]
+    lines, model = [f"# {out.name}"], json.loads((out / "config.json").read_text())["model"]
     for set_dir in sorted(p for p in out.iterdir() if p.is_dir()):
         runs = []
         for path in sorted(set_dir.glob("run*/results.jsonl")):
             records = [json.loads(line) for line in path.read_text().splitlines()]
-            runs.append(metrics(records, set_dir.name))
+            runs.append(metrics(records, set_dir.name, model))
         lines += ["", f"## {set_dir.name} set", "", f"| Metric | Mean of {len(runs)} runs (min to max) |", "|---|---|"]
         for name, (_, fmt) in runs[0].items():
             lines.append(f"| {name} | {spread([run[name][0] for run in runs], fmt)} |")

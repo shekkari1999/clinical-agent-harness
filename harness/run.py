@@ -7,7 +7,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
 from eval.server import API_BASE
-from eval.vendor import ChatHistoryItem, TaskResult
+from eval.vendor import MODEL, ChatHistoryItem, TaskResult
 from harness.core import APPROVED, Flags, new_state
 from harness.loop import Loop
 from harness.team import Team
@@ -25,19 +25,24 @@ def ask_in_terminal(order):
     return APPROVED if answer.lower() == APPROVED else answer or "no reason given"
 
 
-def run_harness(task, trace, flags=Flags(), approve=None):
+def run_harness(task, trace, flags=Flags(), approve=None, model=MODEL):
     """approve: a function that is shown each order and returns APPROVED or a reason to reject it.
-    Without one, orders that pass the check are placed straight away, as in benchmark runs."""
+    Without one, orders that pass the check are placed straight away, as in benchmark runs.
+
+    With Trace(path, resume=True), carries on from the last step saved before the run was killed. An order
+    placed just before the kill is not placed again: the order check finds it on the record."""
     patient_id = find_patient_id(task)
     agent = (Team if flags.supervisor else Loop)(task, trace, flags, patient_id)
-    agent.needs_approval = approve is not None
+    agent.needs_approval, agent.model = approve is not None, model
     config = {"configurable": {"thread_id": task["id"]}, "recursion_limit": 200}
     try:
         with SqliteSaver.from_conn_string(str(trace.path.with_suffix(".sqlite"))) as saver:
             app = agent.graph().compile(checkpointer=saver)
-            state = app.invoke(new_state(patient_id), config)
+            saved = trace.resumed and saver.get_tuple(config)
+            # "sync": each step is on disk before the next one starts.
+            state = app.invoke(None if saved else new_state(patient_id), config, durability="sync")
             while paused := state.get("__interrupt__"):
-                state = app.invoke(Command(resume=approve(paused[0].value)), config)
+                state = app.invoke(Command(resume=approve(paused[0].value)), config, durability="sync")
         status, answer = state["status"], state["answer"]
     except Exception as error:
         trace.add("error", message=repr(error))

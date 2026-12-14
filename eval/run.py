@@ -4,6 +4,7 @@
   uv run python -m eval.run harness --dev                         # the 395 dev tasks
   uv run python -m eval.run harness --dev --only original/task8   # one task type
   uv run python -m eval.run harness --dev --no-check              # without one part of the harness
+  uv run python -m eval.run harness --dev --model gpt-6-luna      # another model
   uv run python -m eval.run reference --test                      # the 205 held-out test tasks
 
 Agents: do_nothing; reference (the benchmark's own); loop (a plain tool loop); harness (ours).
@@ -26,6 +27,7 @@ from tqdm import tqdm
 
 from eval.agents import AGENTS
 from eval.grading import SMOKE_IDS, TASK_SETS, grade, label, load_tasks, split_ids, task_type
+from eval.models import MODELS
 from eval.report import summarize
 from eval.server import delete_order, fresh_server
 from eval.trace import Trace
@@ -112,6 +114,7 @@ def main():
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--langsmith", action="store_true", help="send traces, chart data included, to LangSmith")
     parser.add_argument("--approve", action="store_true", help="harness asks you before each order; 1 worker")
+    parser.add_argument("--model", choices=MODELS, default=MODEL, help="for harness and loop")
     flags = [field.name for field in dataclasses.fields(Flags)]
     for flag in flags:
         parser.add_argument(f"--no-{flag}", action="store_true", help=f"harness without its {flag}")
@@ -119,7 +122,11 @@ def main():
     off = [f for f in flags if getattr(args, f"no_{f}")]
     if (off or args.approve) and args.agent != "harness":
         parser.error("--approve and the --no-... flags only apply to the harness")
+    if args.model != MODEL and args.agent not in ("harness", "loop"):
+        parser.error("--model only applies to harness and loop")
     agent, name = AGENTS[args.agent], "-".join([args.agent, *(f"no_{f}" for f in off)])
+    if args.model != MODEL:
+        agent, name = functools.partial(agent, model=args.model), f"{name}-{args.model}"
     if args.agent == "harness":
         agent = functools.partial(agent, flags=Flags(**{f: False for f in off}))
     if args.approve:
@@ -146,7 +153,7 @@ def main():
 
     out = ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}-{size_name}"
     out.mkdir(parents=True)
-    config = {**vars(args), "model": MODEL, "prompt": Path(PROMPT).name}
+    config = {**vars(args), "prompt": Path(PROMPT).name}
     (out / "config.json").write_text(json.dumps(config, indent=2))
 
     for task_set, tasks in runs.items():

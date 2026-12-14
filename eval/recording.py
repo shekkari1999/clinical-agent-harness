@@ -48,18 +48,15 @@ class RecordingClient:
                 return response
 
     def record(self, response, seconds):
-        usage = response.usage
-        self.trace.steps += 1
-        self.trace.tokens["input"] += usage.input_tokens
-        self.trace.tokens["cached"] += usage.input_tokens_details.cached_tokens
-        self.trace.tokens["output"] += usage.output_tokens
+        usage = response.usage.to_dict()
+        self.trace.count(usage)
         self.trace.add(
             "model",
             step=self.trace.steps,
             role=self.role,
             seconds=round(seconds, 2),
             output=[item.to_dict() for item in response.output],
-            usage=usage.to_dict(),
+            usage=usage,
         )
 
 

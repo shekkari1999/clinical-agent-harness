@@ -15,7 +15,8 @@ TASK = {"id": "task1_1", "instruction": "Check patient S1234567. The code is AB-
 
 class Usage(SimpleNamespace):
     def to_dict(self):
-        return {"input_tokens": self.input_tokens, "output_tokens": self.output_tokens}
+        return {"input_tokens": self.input_tokens, "output_tokens": self.output_tokens,
+                "input_tokens_details": vars(self.input_tokens_details)}
 
 
 def reply(item):

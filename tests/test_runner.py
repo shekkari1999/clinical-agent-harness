@@ -13,7 +13,7 @@ from tests.conftest import BAD_KEY, FINISH, ORDER, RATE_LIMIT, call, say
 def test_finished_task_is_graded(run_script):
     record, events = run_script(FINISH)
     assert (record["status"], record["passed"]) == ("finished", True)
-    assert record["tokens"] == {"input": 100, "cached": 40, "output": 10}
+    assert record["tokens"] == {"input": 100, "cached": 40, "written": 0, "output": 10}
     assert [e["event"] for e in events] == ["task", "model", "tool", "result"]
 
 
@@ -27,7 +27,7 @@ def test_api_error_is_retried_and_logged(run_script):
 def test_lasting_api_error_is_never_graded(run_script, errors):
     record, _ = run_script(*errors)
     assert (record["status"], record["grader_pass"], record["passed"]) == ("api_error", None, False)
-    assert metrics([record], "new")["Overall pass rate"][0] is None  # left out, not scored 0
+    assert metrics([record], "new", "gpt-4.1")["Overall pass rate"][0] is None  # left out, not scored 0
 
 
 def test_tool_error_is_a_crash_not_a_pass(run_script):
@@ -50,7 +50,7 @@ def test_unneeded_order_counts_as_wrong(run_script):
     record, events = run_script(ORDER, FINISH)
     assert record["orders"] == 1
     assert events[-1]["orders"][0]["id"] == "99"
-    assert metrics([record], "new")["- wrong orders placed in total"][0] == 1
+    assert metrics([record], "new", "gpt-4.1")["- wrong orders placed in total"][0] == 1
 
 
 def test_grader_retries_fhir_errors(monkeypatch):
