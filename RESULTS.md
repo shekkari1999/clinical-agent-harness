@@ -641,7 +641,7 @@ limit of 8 model calls; ours is 20. LangSmith: `harness-test-v1`, `vendor-test-v
 | **Passed / graded** | **192/205 (93.7%)** | **160/204 (78.4%)** |
 | 95% interval | 89.5 to 96.3 | 72.3 to 83.5 |
 | Action success | 114/119 (95.8%) | 85/118 (72.0%) |
-| Passed, of the 98 tasks that need an order | 94 | 71 of 97 graded |
+| Passed, of the 99 tasks that need an order | 95 of 99 | 71 of 98 graded |
 | Tasks given an order when none was needed, as graded | 8 of 106 | 4 of 106 |
 | - leaving out 3 known grader errors (task7_7, 12, 13) | **5** | **1** |
 | Stopped without an answer | 0 | 23 |
