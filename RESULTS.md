@@ -624,3 +624,7 @@ as expected, and the pass rate was above the limit of 371.
   (reading just over 24 hours old), task4_5 (right value found, answered -1), task6_4 (wrong average).
 - **Codes:** blocks for codes not in the task fell from 25 to 9. 7 new blocks came from orders left with no code or name.
 - **Original task5_21, 25:** the NDC address is now right, but the grader wants the rate unit `h`, not `hour`.
+
+**Known limitation, accepted before TEST:** the reader can put its own suggestion in `not_done_yet`, and the
+supervisor may order it. That is what happened in new task6_29 (two lab tests ordered with no results to act on).
+Akhil judged it not critical and chose to freeze the code as it was in round 4, so TEST ran with this issue in place.
