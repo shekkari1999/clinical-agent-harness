@@ -628,3 +628,47 @@ as expected, and the pass rate was above the limit of 371.
 **Known limitation, accepted before TEST:** the reader can put its own suggestion in `not_done_yet`, and the
 supervisor may order it. That is what happened in new task6_29 (two lab tests ordered with no results to act on).
 Akhil judged it not critical and chose to freeze the code as it was in round 4, so TEST ran with this issue in place.
+
+# Final TEST: our harness against the vendor's agent, 2026-12-13
+
+The 205 tasks of the new set that no model had seen. Code frozen at tag `v1-frozen` (same agent as DEV round 4).
+Both agents: gpt-4.1, one run per task, fresh server, 2 workers. The vendor's agent is unmodified and keeps its own
+limit of 8 model calls; ours is 20. LangSmith: `harness-test-v1`, `vendor-test-v1`. Run folders:
+`runs/20261213-192253-harness-test`, `runs/20261213-195326-reference-test`.
+
+| | Our harness | Vendor's agent |
+|---|---|---|
+| **Passed / graded** | **192/205 (93.7%)** | **160/204 (78.4%)** |
+| 95% interval | 89.5 to 96.3 | 72.3 to 83.5 |
+| Action success | 114/119 (95.8%) | 85/118 (72.0%) |
+| Passed, of the 98 tasks that need an order | 94 | 71 of 97 graded |
+| Tasks given an order when none was needed, as graded | 8 of 106 | 4 of 106 |
+| - leaving out 3 known grader errors (task7_7, 12, 13) | **5** | **1** |
+| Stopped without an answer | 0 | 23 |
+| Cost | $11.00 ($0.054 per task) | $8.33 ($0.041 per task) |
+| Model calls / seconds per task | 7.5 / 17.4 | 2.9 / 15.3 |
+
+| Passed | task1 | task2 | task3 | task4 | task5 | task6 | task7 | task8 | task9 | task10 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Harness | 20/20 | 20/21 | 19/20 | 20/20 | 21/21 | 16/21 | 17/20 | 20/21 | 19/21 | 20/20 |
+| Vendor | 20/20 | 11/21 | 14/20 | 16/20 | 21/21 | 20/21 | 16/20 | 14/20 | 21/21 | 7/20 |
+
+- **Task by task (204 graded for both):** the harness won 37 and lost 6 (sign test p < 0.00001).
+- **With the vendor's own scoring** the gap is smaller. We fail a task that stops without calling `finish`; their
+  grader passes 7 of those. Counting them, the vendor's agent has 167/204 (81.9%), and it is 30 won, 6 lost
+  (p < 0.0001).
+- **Where the gap comes from:** 22 of the 37 wins are tasks where the vendor's agent described its next step and
+  stopped. We send such a reply back to the model.
+- **Not graded:** vendor task8_16, OpenAI rate limit. Not rerun.
+- **One run each,** so run-to-run variation is not measured.
+
+## Where the harness is worse
+
+- **Unneeded orders: 5 against 1.** task6_2, 3, 14 and 22 are the `not_done_yet` limitation accepted before this
+  run: no thyroid results on the chart, so it ordered the tests itself. The vendor's agent passed all four. Both
+  agents replaced the twice-daily heparin in task2_19.
+- **task9_23 and 28:** our rule that a medication order needs a dose rejected the flu vaccine, and the agent gave up.
+- **Other failures:** task6_28 (acted only on the latest, normal TSH), task8_29 (decided on the naloxone order but
+  did not place it), task3_24 (found no heart rates in the window; not checked who is right).
+
+TEST has now been used. Later fixes cannot be measured fairly on it.
