@@ -25,14 +25,10 @@ class Flags:
     recovery: bool = True  # tool errors go back to the model; text-only replies get a nudge
     check: bool = True  # rules run before every order
     supervisor: bool = True  # supervisor, reader and writer instead of one agent
-    memory: bool = True  # the team shares a notepad instead of raw FHIR JSON
-    all_vitals: bool = True  # the vitals search returns every result, not the first 20
-    all_medications: bool = True  # every medication (theirs: 200), as short lines, and no category or date input
+    search: bool = True  # our vitals and medication searches, which return every result (see search.py)
 
 
-BASELINE = Flags(
-    recovery=False, check=False, supervisor=False, memory=False, all_vitals=False, all_medications=False
-)  # fmt: skip
+BASELINE = Flags(recovery=False, check=False, supervisor=False, search=False)
 
 
 class State(TypedDict):
@@ -41,7 +37,6 @@ class State(TypedDict):
     messages: dict  # role -> its conversation
     calls: dict  # role -> the tool call it is waiting on
     notepad: dict  # patient_id, findings, not_done_yet, notes, decision
-    reads: list  # raw FHIR responses, shown to the team when memory is off
     steps: int
     errors: int  # failed attempts at the current tool call
     failed_checks: int  # for the current order
@@ -52,7 +47,7 @@ class State(TypedDict):
 def new_state(patient_id):
     notepad = {"patient_id": patient_id, "findings": [], "not_done_yet": [], "notes": [], "decision": None}
     return State(
-        messages={}, calls={}, notepad=notepad, reads=[], steps=0, errors=0, failed_checks=0,
+        messages={}, calls={}, notepad=notepad, steps=0, errors=0, failed_checks=0,
         status="", answer=[],
     )
 
@@ -69,9 +64,9 @@ class Agent:
         # The reference agent's tools, recorded in the trace.
         self.fhir_tools = medagent.MedAgent("", fhir_api_base=API_BASE).tools
         for tool in self.fhir_tools:
-            if tool.name == "fhir_vitals_search" and flags.all_vitals:
+            if tool.name == "fhir_vitals_search" and flags.search:
                 tool.process = search_all_vitals
-            if tool.name == "fhir_medication_request_search" and flags.all_medications:
+            if tool.name == "fhir_medication_request_search" and flags.search:
                 tool.process, tool.input_schema = search_all_medications, MedicationSearch
                 tool.description = "Get all of a patient's medication orders."
             tool.process = record_tool(tool, trace)

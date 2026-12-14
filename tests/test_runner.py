@@ -60,34 +60,23 @@ def test_grader_retries_fhir_errors(monkeypatch):
     assert grading.refsol.send_get_request("http://fake") == {"data": "{}"}
 
 
-def test_sample_is_fixed_and_leaves_out_smoke_tasks():
-    ids = grading.sample_ids()
-    assert ids == grading.sample_ids()
-    assert len(set(ids)) == 30
-    assert not set(ids) & set(grading.SMOKE_IDS)
-
-
-def test_samples_never_overlap():
-    first, second, third = (set(grading.sample_ids(n)) for n in (1, 2, 3))
-    assert len(first | second | third) == 90
-
-
-def test_dev_and_test_splits():
+def test_dev_and_test_never_overlap():
     dev, test = grading.split_ids("dev"), grading.split_ids("test")
     assert (len(dev), len(test), len(dev & test)) == (395, 205, 0)
-    used = {f"new/{i}" for i in [*grading.SMOKE_IDS, *(i for n in (1, 2, 3) for i in grading.sample_ids(n))]}
-    assert used < dev  # nothing we have already looked at is in the test set
+    assert {f"new/{i}" for i in grading.SMOKE_IDS} < dev
 
 
-@pytest.mark.parametrize("size, count", [("--dev", 395), ("--test", 205), ("--full", 0), ("--sample=3", 30), ("--sample=4", 0),
-                                         ("--dev --only=original/task8", 30), ("--full --only=original/task8", 0)])  # fmt: skip
-def test_only_the_test_flag_can_run_test_tasks(monkeypatch, tmp_path, size, count):
+@pytest.mark.parametrize("size, count", [
+    ("--smoke", 5), ("--dev", 395), ("--dev --only=original/task8", 30), ("--test", 205),
+    ("", 0), ("--test --only=new/task8", 0), ("--dev --only=new/task99", 0),
+])  # fmt: skip
+def test_each_size_runs_the_right_tasks(monkeypatch, tmp_path, size, count):
     started = []
     monkeypatch.setattr(run, "ROOT", tmp_path)
     monkeypatch.setenv("LANGSMITH_TRACING_V2", "false")  # main() sets it; this restores it afterwards
     monkeypatch.setattr(run, "run_once", lambda agent, task_set, tasks, *rest: started.extend(tasks))
     monkeypatch.setattr(run, "summarize", lambda out: "")
-    monkeypatch.setattr("sys.argv", ["run", "harness", *size.split(), "--repeats=1"])
+    monkeypatch.setattr("sys.argv", ["run", "harness", *size.split()])
     if count:
         run.main()
     else:

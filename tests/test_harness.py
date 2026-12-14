@@ -51,7 +51,7 @@ def request(**changes):
 
 
 def only(**flags):
-    off = dict(recovery=False, check=False, supervisor=False, memory=False, all_vitals=False, all_medications=False)
+    off = dict(recovery=False, check=False, supervisor=False, search=False)
     return functools.partial(run_harness, flags=Flags(**{**off, **flags}))
 
 
@@ -298,12 +298,11 @@ def test_the_order_request_asks_for_the_full_ndc_address():
     assert "http://hl7.org/fhir/sid/ndc" in json.dumps(REQUEST_ORDER.json_schema())
 
 
-@pytest.mark.parametrize("memory", [True, False])
-def test_memory_hides_raw_fhir_from_the_supervisor(run_script, memory):
+def test_the_supervisor_sees_the_notepad_not_raw_fhir(run_script):
     run_script.record = [{"resourceType": "Condition", "id": "RAW-FHIR"}]
-    agent = only(supervisor=True, memory=memory)
-    run_script(ROUTE_CHART, SEARCH, NOTES, decide(False), FINISH, agent=agent)
-    assert ("RAW-FHIR" in json.dumps(run_script.inputs[3]["input"])) == (not memory)
+    run_script(ROUTE_CHART, SEARCH, NOTES, decide(False), FINISH, agent=run_harness)
+    reader, supervisor = (json.dumps(run_script.inputs[i]["input"]) for i in (2, 3))
+    assert "RAW-FHIR" in reader and "RAW-FHIR" not in supervisor
 
 
 # --- approval ---

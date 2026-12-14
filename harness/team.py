@@ -1,4 +1,4 @@
-"""Supervisor, chart reader and order writer.
+"""Router, chart reader, supervisor and order writer.
 
   router                   does the task need the chart? a direct instruction skips to act
     |
@@ -36,9 +36,9 @@ class Team(Agent):
         self.no_order_tools = [READ_CHART, *finish]
 
     def brief(self, state, extra=""):
-        """What a role is told when it starts: the task, and the notepad or the raw responses."""
-        chart = state["notepad"] if self.flags.memory else state["reads"]
-        return user(f"{task_message(self.task)}<chart>\n{json.dumps(chart, default=str)}\n</chart>\n{extra}")
+        """What a role is told when it starts: the task and the notepad."""
+        notepad = json.dumps(state["notepad"], default=str)
+        return user(f"{task_message(self.task)}<chart>\n{notepad}\n</chart>\n{extra}")
 
     def retry(self, state, role, error):
         """Give a failed call back to the role that made it."""
@@ -76,11 +76,8 @@ class Team(Agent):
         args, result, error = self.run_tool(state, "reader", self.read_tools)
         if error:
             return self.retry(state, "reader", error)
-        call = state["calls"]["reader"]
-        if call["name"] != "write_notepad":
-            reads = state["reads"] + [{"call": call["name"], "arguments": call["arguments"], "response": result}]
-            update = {"messages": self.reply(state, "reader", result), "reads": reads, "errors": 0}
-            return Command(goto="reader", update=update)
+        if state["calls"]["reader"]["name"] != "write_notepad":
+            return Command(goto="reader", update={"messages": self.reply(state, "reader", result), "errors": 0})
 
         notepad = {
             **state["notepad"],

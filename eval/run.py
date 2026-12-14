@@ -1,12 +1,13 @@
-"""Run one agent on the benchmark, 3 times per task set, each time on a fresh FHIR server.
+"""Run one agent on the benchmark. Every run gets a fresh FHIR server.
 
-  uv run python -m eval.run do_nothing --dev    # the 395 dev tasks
-  uv run python -m eval.run reference --smoke   # the 5 smoke tasks
-  uv run python -m eval.run harness --sample --repeats 1   # 30 unseen tasks, 3 of each type
-  uv run python -m eval.run harness --dev --repeats 1      # costs real money
-  uv run python -m eval.run harness --smoke --no-memory   # an ablation
+  uv run python -m eval.run harness --smoke                       # 5 tasks
+  uv run python -m eval.run harness --dev                         # the 395 dev tasks
+  uv run python -m eval.run harness --dev --only original/task8   # one task type
+  uv run python -m eval.run harness --dev --no-check              # without one part of the harness
+  uv run python -m eval.run reference --test                      # the 205 held-out test tasks
 
-Agents: do_nothing; reference (theirs); loop (our plain tool-loop baseline); harness (ours).
+Agents: do_nothing; reference (the benchmark's own); loop (a plain tool loop); harness (ours).
+All but do_nothing call a paid model.
 """
 
 import argparse
@@ -24,7 +25,7 @@ from langsmith.run_trees import get_cached_client
 from tqdm import tqdm
 
 from eval.agents import AGENTS
-from eval.grading import SMOKE_IDS, TASK_SETS, grade, label, load_tasks, sample_ids, split_ids, task_type
+from eval.grading import SMOKE_IDS, TASK_SETS, grade, label, load_tasks, split_ids, task_type
 from eval.report import summarize
 from eval.server import delete_order, fresh_server
 from eval.trace import Trace
@@ -102,14 +103,12 @@ def run_once(agent, task_set, tasks, run_dir, workers):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("agent", choices=AGENTS)
-    size = parser.add_mutually_exclusive_group()
-    size.add_argument("--smoke", action="store_true", help="only the 5 smoke tasks")
-    size.add_argument("--sample", type=int, nargs="?", const=1, help="30 new tasks; --sample 2 picks 30 others")
-    size.add_argument("--dev", action="store_true", help="the 395 dev tasks: all original, 95 new")
-    size.add_argument("--test", action="store_true", help="FINAL runs only: the 205 unseen test tasks")
+    size = parser.add_mutually_exclusive_group(required=True)
+    size.add_argument("--smoke", action="store_true", help="5 tasks")
+    size.add_argument("--dev", action="store_true", help="the 395 dev tasks")
+    size.add_argument("--test", action="store_true", help="the 205 test tasks: final runs only, never for tuning")
     parser.add_argument("--only", metavar="SET/TYPE", help="with --dev: one task type, such as original/task8")
-    size.add_argument("--full", action="store_true", help="confirm a paid run on all 600 tasks")
-    parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--langsmith", action="store_true", help="send traces, chart data included, to LangSmith")
     parser.add_argument("--approve", action="store_true", help="harness asks you before each order; 1 worker")
@@ -125,32 +124,25 @@ def main():
         agent = functools.partial(agent, flags=Flags(**{f: False for f in off}))
     if args.approve:
         agent, args.workers = functools.partial(agent, approve=ask_in_terminal), 1  # one question at a time
-    if args.agent != "do_nothing" and not (args.smoke or args.sample or args.dev or args.test or args.full):
-        parser.error("this agent calls a paid model: pass --smoke, --sample, --dev, --test or --full")
-
+    if args.only and not args.dev:
+        parser.error("--only needs --dev")
     if args.langsmith and not os.environ.get("LANGSMITH_API_KEY"):
         parser.error("--langsmith needs LANGSMITH_API_KEY in .env at the project root")
     # Set both ways, so a stray environment variable cannot turn it on. _V2 overrides the others.
     os.environ["LANGSMITH_TRACING_V2"] = str(args.langsmith).lower()
     os.environ.setdefault("LANGSMITH_PROJECT", "clinical-agent-harness")
 
-    size_name = "smoke" if args.smoke else f"sample{args.sample}" if args.sample else "full"
-    if args.dev or args.test:
-        size_name = "dev" if args.dev else "test"
-    ids = SMOKE_IDS if args.smoke else sample_ids(args.sample) if args.sample else None
-    runs = {task_set: load_tasks(task_set, ids) for task_set in (["new"] if ids else TASK_SETS)}
-    if args.dev or args.test:
-        chosen = split_ids(size_name)
-        runs = {name: [t for t in tasks if f"{name}/{t['id']}" in chosen] for name, tasks in runs.items()}
-        runs = {name: tasks for name, tasks in runs.items() if tasks}
-    if args.only:
-        runs = {name: [t for t in tasks if f"{name}/{task_type(t)}" == args.only] for name, tasks in runs.items()}
-        runs = {name: tasks for name, tasks in runs.items() if tasks}
-        size_name += "-" + args.only.replace("/", "-")
-        if not args.dev or not runs:
-            parser.error("--only needs --dev and a task type that exists, such as original/task8")
-    if not args.test and split_ids("test") & {f"{name}/{t['id']}" for name, tasks in runs.items() for t in tasks}:
-        parser.error("this includes TEST tasks, which are kept unseen until the final test: use --dev")
+    size_name = "smoke" if args.smoke else "dev" if args.dev else "test"
+    chosen = {f"new/{i}" for i in SMOKE_IDS} if args.smoke else split_ids(size_name)
+    runs = {}
+    for task_set in TASK_SETS:
+        tasks = [t for t in load_tasks(task_set) if f"{task_set}/{t['id']}" in chosen]
+        if args.only:
+            tasks = [t for t in tasks if f"{task_set}/{task_type(t)}" == args.only]
+        if tasks:
+            runs[task_set] = tasks
+    if not runs:
+        parser.error(f"no dev tasks of type {args.only}")
 
     out = ROOT / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{name}-{size_name}"
     out.mkdir(parents=True)
