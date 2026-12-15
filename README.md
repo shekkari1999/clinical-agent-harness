@@ -19,18 +19,28 @@ On 205 tasks held out until the end, using the same model (`gpt-4.1`):
 ## How it works
 
 ```mermaid
-flowchart LR
-    T([Task]) --> Router
-    Router -->|needs the chart| Reader
-    Router -->|direct instruction| Supervisor
-    Reader -->|notepad| Supervisor
-    Supervisor -.->|missing facts| Reader
-    Supervisor -->|order request| Writer
-    Writer --> Check{Order check}
-    Check -->|blocked, with the reason| Writer
-    Check -->|placed| Supervisor
-    Supervisor --> E([Answer])
+flowchart TD
+    S([Task]) --> route["Router: route"]
+    route --> routed["routed"]
+    routed -->|needs the chart| reader["Chart reader: search"]
+    routed -->|direct instruction| supervisor
+    reader --> read["read: run the search"]
+    read -->|search result| reader
+    read -->|notepad written| decide["Supervisor: decide"]
+    decide --> decided["decided"]
+    decided -->|decision recorded| supervisor["Supervisor: act"]
+    supervisor --> act["act"]
+    act -->|finish| E([Answer])
+    act -->|read_chart| reader
+    act -->|request_order| writer["Order writer"]
+    writer --> write["write: order check, then place"]
+    write -->|blocked once: fix it| writer
+    write -->|placed, blocked twice or rejected| supervisor
 ```
+
+Each box is a LangGraph node, and each arrow is a `Command(goto=...)` in `harness/team.py`. The named roles call the
+model; the boxes after them run the tool it chose. Not drawn: a bad tool call is retried by the same role, and any
+role can end the task when the 20-call limit is reached.
 
 - **Router:** sends "record this" and "order this" straight to the supervisor. Everything else goes to the reader.
 - **Reader:** searches the chart and writes a short notepad. It cannot place orders.
