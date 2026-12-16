@@ -21,9 +21,10 @@ On 205 tasks held out until the end, using the same model (`gpt-4.1`):
 ![The Team graph](docs/team_graph.png)
 
 Drawn by LangGraph from `harness/team.py`. Each step is a pair of nodes: `_llm` asks the model, and `_tool` runs
-the tool it chose and picks the next node with `Command(goto=...)`. Dotted arrows are those `goto`s. An `_llm`
-node's loop to itself is the nudge after a reply without a tool call, and a failed tool call also goes back to its
-own step's `_llm` node. Any `_llm` node can end the task when the 20-call limit is reached.
+the tool it chose and picks the next node with `Command(goto=...)`. Dotted arrows are those `goto`s. A failed tool
+call is retried through the arrow back up to its step's `_llm` node. Left out of the picture: the nudge (an `_llm`
+node asking the model again after a reply without a tool call) and the 20-call limit, which lets any `_llm` node
+end the task.
 
 - **Router** (`route_*`): sends "record this" and "order this" straight to the supervisor. Everything else goes to the reader.
 - **Chart reader** (`read_*`): searches the chart and writes a short notepad. It cannot place orders.
