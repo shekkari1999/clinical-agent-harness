@@ -73,8 +73,8 @@ class Agent:
                 tool.description = "Get all of a patient's medication orders."
             tool.process = record_tool(tool, trace)
 
-    def model_step(self, state, role, prompt, tools, then):
-        """Ask the model once. Go to `then` if it called a tool."""
+    def model_step(self, state, role, node, prompt, tools, then):
+        """Ask the model once. Go to `then` if it called a tool, or back to `node`, this step, after a nudge."""
         if state["steps"] >= MAX_STEPS:
             return Command(goto=END, update={"status": "step_limit"})
 
@@ -95,7 +95,7 @@ class Agent:
         elif self.flags.recovery:
             self.trace.add("nudge", role=role)
             output.append(user(NUDGE))
-            then = role
+            then = node
         else:
             update["status"] = "early_stop"
             then = END

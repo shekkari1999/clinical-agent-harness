@@ -13,7 +13,7 @@ class Loop(Agent):
         return {"messages": {"agent": [user(task_message(self.task))]}}
 
     def agent(self, state):
-        return self.model_step(state, "agent", REFERENCE, self.fhir_tools, then="tools")
+        return self.model_step(state, "agent", "agent", REFERENCE, self.fhir_tools, then="tools")
 
     def tools(self, state):
         name = state["calls"]["agent"]["name"]

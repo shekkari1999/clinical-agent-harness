@@ -18,35 +18,18 @@ On 205 tasks held out until the end, using the same model (`gpt-4.1`):
 
 ## How it works
 
-```mermaid
-flowchart TD
-    S([Task]) --> route["Router: route"]
-    route --> routed["routed"]
-    routed -->|needs the chart| reader["Chart reader: search"]
-    routed -->|direct instruction| supervisor
-    reader --> read["read: run the search"]
-    read -->|search result| reader
-    read -->|notepad written| decide["Supervisor: decide"]
-    decide --> decided["decided"]
-    decided -->|decision recorded| supervisor["Supervisor: act"]
-    supervisor --> act["act"]
-    act -->|finish| E([Answer])
-    act -->|read_chart| reader
-    act -->|request_order| writer["Order writer"]
-    writer --> write["write: order check, then place"]
-    write -->|blocked once: fix it| writer
-    write -->|placed, blocked twice or rejected| supervisor
-```
+![The Team graph](docs/team_graph.png)
 
-Each box is a LangGraph node, and each arrow is a `Command(goto=...)` in `harness/team.py`. The named roles call the
-model; the boxes after them run the tool it chose. Not drawn: a bad tool call is retried by the same role, and any
-role can end the task when the 20-call limit is reached.
+Drawn by LangGraph from `harness/team.py`. Each step is a pair of nodes: `_llm` asks the model, and `_tool` runs
+the tool it chose and picks the next node with `Command(goto=...)`. Dotted arrows are those `goto`s. An `_llm`
+node's loop to itself is the nudge after a reply without a tool call, and a failed tool call also goes back to its
+own step's `_llm` node. Any `_llm` node can end the task when the 20-call limit is reached.
 
-- **Router:** sends "record this" and "order this" straight to the supervisor. Everything else goes to the reader.
-- **Reader:** searches the chart and writes a short notepad. It cannot place orders.
-- **Supervisor:** decides whether an order is needed, requests it, and gives the answer.
-- **Writer:** places the one order it was given.
-- **Order check:** plain rules, no model. Blocks the wrong patient, missing fields, duplicates, and any code or
+- **Router** (`route_*`): sends "record this" and "order this" straight to the supervisor. Everything else goes to the reader.
+- **Chart reader** (`read_*`): searches the chart and writes a short notepad. It cannot place orders.
+- **Supervisor** (`decide_*`, then `act_*`): decides whether an order is needed, requests it, and gives the answer.
+- **Order writer** (`write_*`): places the one order it was given.
+- **Order check** (in `write_tool`): plain rules, no model. Blocks the wrong patient, missing fields, duplicates, and any code or
   measurement that is not in the task.
 
 Tool errors go back to the model to fix, a reply without a tool call gets a nudge, and the state is saved to

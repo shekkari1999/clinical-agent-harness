@@ -248,6 +248,16 @@ def test_each_role_only_gets_its_tools(run_script):
     assert writer == {"fhir_vitals_create", "fhir_medication_request_create", "fhir_service_request_create"}
 
 
+def test_a_nudge_or_retry_returns_to_the_same_step(run_script):
+    bad_decide = call("decide", order_needed="maybe", reason="because")
+    script = [ROUTE_CHART, NOTES, say("Hmm"), bad_decide, decide(True), say("Hmm"), request(), ORDER, FINISH]
+    record, _ = run_script(*script, agent=run_harness)
+    assert (record["status"], record["orders"]) == ("finished", 1)
+    tools = [{t["name"] for t in i["tools"]} for i in run_script.inputs]
+    assert tools[2] == tools[3] == tools[4] == {"decide"}
+    assert tools[5] == tools[6] == {"request_order", "read_chart", "finish"}
+
+
 def test_supervisor_cannot_order_after_deciding_not_to(run_script):
     run_script(ROUTE_CHART, NOTES, decide(False), FINISH, agent=run_harness)
     assert {t["name"] for t in run_script.inputs[-1]["tools"]} == {"read_chart", "finish"}
